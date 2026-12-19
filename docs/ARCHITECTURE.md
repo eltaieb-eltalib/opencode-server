@@ -21,20 +21,18 @@ handling model routing, protocol translation, streaming, retries and failover.
 │   /v1/chat/…,    fuzzy matching)                408/409/429/5xx)             │
 │   /v1/messages,                                       │                      │
 │   /v1/providers,                                      ├──► plain provider   │
-│   /admin/reload,                                      │    (Node fetch or   │
-│   /doc, /doc/ar)                                      │     proxy helper)   │
+│   /admin/reload,                                      │    (global fetch or │
+│   /doc, /doc/ar)                                      │     bunTlsFetch)    │
 │                                                       │                      │
 │  SSE writer ◄── stream filter / Anthropic translator ◄┴──► gated provider   │
 │  (flush, heartbeat, empty-stream recovery)                 (OpenCode gate)  │
+│                                                                              │
+│  bun-tls-fetch.mjs (same process): HTTPS client with Bun's cipher list,     │
+│  ALPN http/1.1, Bun default headers, gzip/deflate/br/zstd, CONNECT proxy.   │
 └───────────────────────────────────────────────┬──────────────────────────────┘
-                                                │  POST /fetch (JSON)
+                                                │  TLS (Bun-compatible ClientHello)
                                                 ▼
-┌──────────────────────────────────────────────────────────────────────────────┐
-│              Bun fetch helper  (bun-fetch-helper.mjs under Bun)              │
-│  persistent child process on 127.0.0.1:<random port>; performs the real     │
-│  upstream fetch with Bun's TLS/HTTP fingerprint and optional HTTP proxy.     │
-│  Auto-starts with the gateway and exits when the gateway exits.              │
-└──────────────────────────────────────────────────────────────────────────────┘
+                                 OpenCode / provider upstreams
 ```
 
 ## Files
@@ -42,7 +40,7 @@ handling model routing, protocol translation, streaming, retries and failover.
 | File | Role |
 |---|---|
 | `server.mjs` | The whole gateway: config loading, catalogs, routing, gate transport, protocol translation, streaming, failover, HTTP server. |
-| `bun-fetch-helper.mjs` | Tiny Bun HTTP server used as a fetch bridge (`POST /fetch` → `fetch()`). |
+| `bun-tls-fetch.mjs` | Pure-Node Bun-compatible HTTPS transport (`bunTlsFetch`): Bun cipher list, ALPN `http/1.1`, default headers, decompression, redirects, CONNECT proxy. ~14 KB, zero dependencies. |
 | `opencode-gate.json` | Captured OpenCode CLI project id and genuine tool definitions used by the gate transport. |
 | `providers.json` | Providers, their endpoints, credentials source (`apiKeyEnv`), model lists and feature flags. |
 | `.env` | Local secrets and overrides (never committed). `.env.example` is the committed template. |
@@ -113,29 +111,37 @@ OpenCode CLI. For providers with `"gate": "opencode"`, `prepareGatePayload` and
 - **Always streaming upstream** — gated requests are always sent with `stream: true`.
   Non-streaming clients get the aggregated result; streaming clients get a filtered SSE
   pass-through.
-- **Bun fetch fingerprint** — the request is tunnelled through `bun-fetch-helper.mjs`
-  running under Bun so the TLS/HTTP fingerprint matches what the gate expects. The
-  helper is warmed at startup and selected in this order:
-  `OPENCODE_BUN_BIN`/`BUN_BIN` → bundled `bun.exe` (or `bun` on non-Windows) next to
-  `server.mjs` → `~/.bun/bin/bun` → `~/.opencode/bin/opencode` → the npm
-  `@opencode/cli` binary (run with `BUN_BE_BUN=1`) → `bun`/`opencode` on `PATH`.
-  When the gateway itself runs under Bun (`bun server.mjs`), native Bun `fetch` is used
-  and no helper is spawned.
+- **Bun-compatible TLS transport** — the gate only accepts requests whose TLS
+  ClientHello carries Bun's cipher-suite list in Bun's order; a stock Node
+  `fetch`/`https` sends a different list and is refused with `429 FreeUsageLimitError`.
+  Gated requests are sent by `bunTlsFetch` from `bun-tls-fetch.mjs` — a fetch-like
+  HTTPS client built on Node's own `node:https`/`tls`/`net`/`zlib` modules (about
+  14 KB of plain JavaScript, no binary or helper process). It offers Bun's 17
+  cipher suites in Bun's order (with `@SECLEVEL=0` so OpenSSL includes the legacy
+  CBC suites), sets ALPN to `http/1.1`, adds Bun's default request headers when the
+  caller omitted them (`Accept: */*`, `Accept-Encoding: gzip, deflate, br, zstd`,
+  `Connection: keep-alive`), decodes gzip/deflate/br/zstd bodies, follows redirects
+  and supports CONNECT-tunnelled proxies. When the gateway itself runs under Bun,
+  native Bun `fetch` is used instead. Nothing needs to be installed.
 
-The prebuilt `bun.exe` binary is **not stored in this repository**; see the Quick start
-section of the [README](../README.md) for how to provide Bun.
+### Bun-compatible TLS details
 
-### Helper protocol
+`bun-tls-fetch.mjs` exports `bunTlsFetch(url, { method, headers, body, signal, proxy })`,
+`BUN_CIPHER_LIST` and `BUN_ACCEPT_ENCODING`. It returns a `SimResponse`
+(`ok`, `status`, `statusText`, `url`, `headers` with `.get`/`.has`/iteration, an async
+iterable `body`, and `text()` / `json()` / `arrayBuffer()`).
 
-`bun-fetch-helper.mjs` listens on `127.0.0.1:0` (random port), prints
-`BUN_HELPER_READY {"port":…}`, and exposes:
-
-- `GET /health` → `{ "ok": true, "pid": … }`
-- `POST /fetch` with `{ url, method, headers, body, proxy? }` → streams the upstream
-  response back with status and headers. Hop-by-hop headers are stripped; headers are
-  flushed immediately and `TCP_NODELAY` is set for low-latency streaming. If the proxy
-  is unreachable it returns `502` with `x-bun-helper-error: 1`.
-- The helper polls its parent PID and exits if the gateway disappears.
+- **Cipher list** (Bun 1.4.x order): the three TLS 1.3 suites
+  `TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384`, `TLS_CHACHA20_POLY1305_SHA256`,
+  then BoringSSL's TLS 1.2 suites `ECDHE-ECDSA/RSA` AES-GCM/CHACHA20/CBC, `AES-GCM` and
+  `AES-CBC`. The resulting JA4 cipher hash matches Bun's (`5b57614c22b0`).
+- **Connections**: keep-alive `https.Agent`/`http.Agent` pools per process.
+- **Proxy**: for HTTPS targets the client opens a CONNECT tunnel (with Basic
+  `Proxy-Authorization` when the proxy URL carries credentials), then performs TLS to
+  the target over that socket using the same Bun cipher list. For plain-HTTP targets it
+  sends an absolute-form request to the proxy. Proxy failures are surfaced as errors
+  (no direct fallback).
+- **Abort**: `signal` cancels both the CONNECT/TLS handshake and an in-flight request.
 
 ## Empty-stream recovery
 
@@ -176,11 +182,11 @@ not called. Failover candidates are still tried first. Cooldown state is visible
 ## Upstream proxy
 
 With `--proxy <url>` (or `OPENCODE_PROXY`), every upstream call — gated requests, plain
-provider calls, Anthropic calls and catalog refreshes — goes through the helper's
-`fetch` with the `proxy` option. If the proxy is configured there is no silent direct
-fallback. Credentials are kept in the full proxy URL used for requests and are never
-written to logs, `runtime.json`, `/health` or `/v1/providers` (those only show
-`protocol://host:port` and an `auth` boolean).
+provider calls, Anthropic calls and catalog refreshes — is sent through `bunFetchRaw`,
+which passes the proxy to `bunTlsFetch` (or to native Bun `fetch` under Bun). If the
+proxy is configured there is no silent direct fallback. Credentials are kept in the full
+proxy URL used for requests and are never written to logs, `runtime.json`, `/health` or
+`/v1/providers` (those only show `protocol://host:port` and an `auth` boolean).
 
 ## Startup and shutdown
 
@@ -189,23 +195,22 @@ written to logs, `runtime.json`, `/health` or `/v1/providers` (those only show
 2. The HTTP server listens on `127.0.0.1:<preferred port>`; if the port is taken it walks
    upward up to `OPENCODE_SERVER_PORT_TRIES` (default 20) ports.
 3. `runtime.json` is written with host, port, pid, preferred port, sanitized proxy and
-   URL; `onListening` logs the configuration and warms the Bun helper if any provider
-   uses the OpenCode gate.
-4. Catalogs refresh in the background. On `SIGINT`/`SIGTERM`/`SIGHUP` or exit, the helper
-   is stopped and `runtime.json` is removed if it belongs to this process.
+   URL; `onListening` logs the configuration and, when a provider uses the OpenCode
+   gate, the active gate transport.
+4. Catalogs refresh in the background. On `SIGINT`/`SIGTERM`/`SIGHUP` or exit,
+   `runtime.json` is removed if it belongs to this process.
 
 ## Source map (`server.mjs`)
 
 | Area | Approx. lines |
 |---|---|
-| Config loading, CLI args, proxy normalization | 38–129 |
-| Provider construction, logging, catalog cache | 131–245 |
-| Model similarity, routing and aliases | 247–367 |
-| CORS, JSON/SSE helpers, heartbeat, timeout, upstream call | 369–496 |
-| Bun helper discovery, spawn, tunnel | 498–674 |
-| OpenCode gate transport (headers, payload, tools) | 676–890 |
-| Stream piping, aggregation, JSON replay | 890–1003 |
-| Token estimate, cooldown | 1005–1057 |
-| Anthropic ↔ OpenAI translation | 1059–1305 |
-| HTTP request handler (all endpoints) | 1307–1838 |
-| Runtime cleanup and startup | 1840–1894 |
+| Config loading, CLI args, proxy normalization | 1–172 |
+| Provider construction, logging, catalog cache | 173–246 |
+| Model similarity, routing and aliases | 247–368 |
+| CORS, JSON/SSE helpers, heartbeat, timeout, upstream call | 369–497 |
+| Bun-compatible TLS transport (`bunFetchRaw`) | 498–513 |
+| OpenCode gate transport (headers, payload, tools) | 514–855 |
+| Provider cooldown | 856–894 |
+| Anthropic ↔ OpenAI translation | 895–1140 |
+| HTTP request handler (all endpoints) | 1141–1675 |
+| Runtime cleanup and startup | 1676–1719 |

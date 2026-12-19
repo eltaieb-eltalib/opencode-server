@@ -19,21 +19,21 @@
 //   <PROVIDER>_API_KEY, e.g. AGENTROUTER_API_KEY, OPENCODE_API_KEY
 //
 // OpenCode's free-model provider uses a gate transport (field "gate": "opencode"):
-// requests are fetched with Bun's native fetch (spawned helper using a Bun binary, or
-// native when this file itself runs under Bun) and carry OpenCode's client headers,
-// an <env> system block and a genuine captured OpenCode tool definition. See README.md.
+// requests carry OpenCode's client headers, an <env> system block and a genuine captured
+// OpenCode tool definition, and are sent with Bun's TLS fingerprint (bun-tls-fetch.mjs,
+// pure Node — no Bun binary needed; native Bun fetch when this file itself runs under
+// Bun). See README.md.
 
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { bunTlsFetch } from './bun-tls-fetch.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GATE_CFG = JSON.parse(fs.readFileSync(path.join(HERE, 'opencode-gate.json'), 'utf8'));
 const IS_BUN = typeof globalThis.Bun !== 'undefined';
-const HELPER_PATH = path.join(HERE, 'bun-fetch-helper.mjs');
 
 function loadEnv() {
   const out = {};
@@ -173,8 +173,8 @@ function log(...parts) {
 // ---------- catalogs ----------
 
 // Route upstream requests through the configured proxy. The OpenCode gate always uses
-// Bun's fetch helper; when a proxy is set, every other provider/catalog fetch uses the
-// same helper so Node's fetch never bypasses the proxy.
+// the Bun-compatible TLS transport (bunFetchRaw); when a proxy is set, every other
+// provider/catalog fetch uses the same transport so Node's fetch never bypasses the proxy.
 async function upstreamFetch(url, opts = {}) {
   if (UPSTREAM_PROXY) return bunFetchRaw(url, { ...opts, proxy: UPSTREAM_PROXY });
   return fetch(url, opts);
@@ -495,143 +495,12 @@ async function callUpstream(p, payload, signal) {
   });
 }
 
-// ---------- Bun fetch transport (for the OpenCode gate) ----------
-// Node's fetch TLS fingerprint is rejected by OpenCode's free tier, while Bun's native
-// fetch passes. When the gateway itself runs under Node, a persistent helper process
-// running under a Bun runtime proxies requests. The helper prefers the standalone
-// `bun.exe` bundled next to server.mjs, then OPENCODE_BUN_BIN/BUN_BIN, home/PATH
-// installs, or the Bun runtime embedded in opencode.exe (BUN_BE_BUN=1). Clients
-// never need opencode.
-
-let helper = { proc: null, port: 0, starting: null, stopping: false };
-
-function findBunRunner() {
-  if (IS_BUN) return { kind: 'native' };
-  const envBin = process.env.OPENCODE_BUN_BIN || ENV.OPENCODE_BUN_BIN || process.env.BUN_BIN || ENV.BUN_BIN;
-  const candidates = [];
-  if (envBin) candidates.push(envBin);
-  // Bundled runtime shipped with the gateway — no external install or temp files needed.
-  candidates.push(path.join(HERE, process.platform === 'win32' ? 'bun.exe' : 'bun'));
-  const home = process.env.USERPROFILE || process.env.HOME || '';
-  const appdata = process.env.APPDATA || (home ? path.join(home, 'AppData', 'Roaming') : '');
-  if (home) {
-    candidates.push(path.join(home, '.bun', 'bin', 'bun.exe'));
-    candidates.push(path.join(home, '.opencode', 'bin', 'opencode.exe'));
-  }
-  if (appdata) candidates.push(path.join(appdata, 'npm', 'node_modules', '@opencode', 'cli', 'bin', 'opencode.exe'));
-  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
-    if (!dir) continue;
-    candidates.push(path.join(dir, 'bun.exe'));
-    candidates.push(path.join(dir, 'opencode.exe'));
-  }
-  for (const bin of candidates) {
-    if (!bin) continue;
-    let exists = false;
-    try { exists = fs.existsSync(bin) && fs.statSync(bin).isFile(); } catch {}
-    if (!exists) continue;
-    const base = path.basename(bin).toLowerCase();
-    if (base.startsWith('bun')) return { kind: 'bun', command: bin, args: ['run', HELPER_PATH], env: { ...process.env } };
-    if (base.startsWith('opencode')) return { kind: 'opencode', command: bin, args: ['run', HELPER_PATH], env: { ...process.env, BUN_BE_BUN: '1' } };
-    // Explicit override may point at a renamed Bun/opencode executable.
-    if (envBin && bin === envBin) return { kind: 'opencode', command: bin, args: ['run', HELPER_PATH], env: { ...process.env, BUN_BE_BUN: '1' } };
-  }
-  return null;
-}
-
-function ensureHelper() {
-  if (IS_BUN) return Promise.resolve(null);
-  if (helper.proc && helper.port) return Promise.resolve(helper.port);
-  if (helper.starting) return helper.starting;
-  helper.stopping = false;
-  helper.starting = new Promise((resolve, reject) => {
-    const runner = findBunRunner();
-    if (!runner) {
-      helper.starting = null;
-      return reject(new Error('No Bun runtime found for the OpenCode gate transport. Install Bun or set OPENCODE_BUN_BIN (or OPENCODE_BUN_BIN=.../opencode.exe, whose embedded Bun is used with BUN_BE_BUN=1).'));
-    }
-    let child;
-    try {
-      child = spawn(runner.command, runner.args, {
-        env: runner.env,
-        stdio: ['pipe', 'pipe', 'pipe'],
-        windowsHide: true,
-      });
-    } catch (err) {
-      helper.starting = null;
-      return reject(new Error(`failed to start Bun fetch helper (${runner.command}): ${err.message}`));
-    }
-    let settled = false;
-    let outBuf = '';
-    let errTail = '';
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      helper.starting = null;
-      if (helper.proc === child) { helper.proc = null; helper.port = 0; }
-      try { child.kill(); } catch {}
-      reject(new Error(`Bun fetch helper did not become ready in 20s (${runner.command}) ${errTail.slice(-300).trim()}`));
-    }, 20000);
-
-    helper.proc = child;
-    child.stdout.on('data', (d) => {
-      outBuf += d.toString('utf8');
-      let idx;
-      while ((idx = outBuf.indexOf('\n')) >= 0) {
-        const line = outBuf.slice(0, idx).trim();
-        outBuf = outBuf.slice(idx + 1);
-        if (!line.startsWith('BUN_HELPER_READY ')) continue;
-        try {
-          const info = JSON.parse(line.slice('BUN_HELPER_READY '.length));
-          const port = Number(info.port);
-          if (!Number.isInteger(port) || port <= 0) continue;
-          helper.port = port;
-          if (!settled) {
-            settled = true;
-            clearTimeout(timer);
-            helper.starting = null;
-            log(`bun fetch helper ready on 127.0.0.1:${port} (pid ${child.pid}, runner ${runner.kind})`);
-            resolve(port);
-          }
-        } catch {}
-      }
-    });
-    child.stderr.on('data', (d) => { errTail = (errTail + d.toString('utf8')).slice(-2000); });
-    child.on('error', (err) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      helper.starting = null;
-      if (helper.proc === child) { helper.proc = null; helper.port = 0; }
-      reject(new Error(`failed to start Bun fetch helper (${runner.command}): ${err.message}`));
-    });
-    child.on('exit', (code, signal) => {
-      if (helper.proc === child) {
-        helper.proc = null;
-        helper.port = 0;
-        helper.starting = null;
-        if (!helper.stopping && settled) log(`bun fetch helper exited (code ${code}${signal ? `, ${signal}` : ''})`);
-      }
-      if (!settled) {
-        settled = true;
-        clearTimeout(timer);
-        helper.starting = null;
-        reject(new Error(`Bun fetch helper exited before ready (code ${code}${signal ? `, ${signal}` : ''}): ${errTail.slice(-300).trim()}`));
-      }
-    });
-  });
-  return helper.starting;
-}
-
-function stopHelper() {
-  helper.stopping = true;
-  const child = helper.proc;
-  helper.proc = null;
-  helper.port = 0;
-  helper.starting = null;
-  if (!child) return;
-  try { child.stdin.end(); } catch {}
-  try { child.kill(); } catch {}
-}
+// ---------- Bun-compatible TLS transport (for the OpenCode gate) ----------
+// OpenCode's free-tier gate only accepts requests whose TLS ClientHello carries Bun's
+// cipher-suite list in Bun's order; Node's default list is refused. When the gateway runs
+// under Node, bunTlsFetch (bun-tls-fetch.mjs) sends the request with Bun's cipher list,
+// ALPN and default headers using Node's own TLS stack — no Bun binary, helper process,
+// native module or install needed. Under Bun, native Bun fetch is used directly.
 
 async function bunFetchRaw(url, opts = {}) {
   const proxy = opts.proxy !== undefined ? opts.proxy : UPSTREAM_PROXY;
@@ -639,38 +508,7 @@ async function bunFetchRaw(url, opts = {}) {
     const { proxy: _proxy, ...rest } = opts;
     return fetch(url, proxy ? { ...rest, proxy } : rest);
   }
-  const port = await ensureHelper();
-  let r;
-  try {
-    r = await fetch(`http://127.0.0.1:${port}/fetch`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        url,
-        method: opts.method || 'POST',
-        headers: opts.headers || {},
-        body: opts.body,
-        ...(proxy ? { proxy } : {}),
-      }),
-      signal: opts.signal,
-    });
-  } catch (err) {
-    if (opts.signal?.aborted) throw err;
-    const detail = `${err?.message || ''} ${err?.cause?.code || ''} ${err?.cause?.message || ''}`;
-    if (/ECONNREFUSED|ECONNRESET|fetch failed/i.test(detail)) stopHelper();
-    throw err;
-  }
-  if (r.headers.get('x-bun-helper-error')) {
-    let msg = `Bun fetch helper could not reach upstream (${r.status})`;
-    try {
-      const j = await r.json();
-      if (j?.error?.message) msg += `: ${j.error.message}`;
-    } catch {}
-    const err = new Error(msg);
-    err.code = 'BUN_HELPER_UPSTREAM_ERROR';
-    throw err;
-  }
-  return r;
+  return bunTlsFetch(url, { ...opts, proxy });
 }
 
 // ---------- OpenCode gate transport ----------
@@ -745,8 +583,6 @@ async function gateFetch(p, body, signal) {
     } catch (err) {
       if (signal?.aborted) throw err;
       lastErr = err;
-      const detail = `${err?.message || ''} ${err?.code || ''}`;
-      if (/No Bun runtime|failed to start Bun fetch helper/i.test(detail)) break;
       await new Promise((r) => setTimeout(r, 300));
     }
   }
@@ -1838,7 +1674,6 @@ server.on('error', (err) => {
 });
 
 function cleanupRuntime() {
-  stopHelper();
   try {
     const cur = JSON.parse(fs.readFileSync(RUNTIME_FILE, 'utf8'));
     if (cur.pid === process.pid) fs.unlinkSync(RUNTIME_FILE);
@@ -1858,24 +1693,14 @@ function onListening() {
   };
   try { fs.writeFileSync(RUNTIME_FILE, JSON.stringify(runtime, null, 2)); } catch {}
 
-  log(`opencode-server listening on http://${HOST}:${PORT}${PORT !== PREFERRED_PORT ? ` (preferred ${PREFERRED_PORT} was busy)` : ''} (${IS_BUN ? `Bun ${Bun.version}` : `Node ${process.version} + helper`})`);
+  log(`opencode-server listening on http://${HOST}:${PORT}${PORT !== PREFERRED_PORT ? ` (preferred ${PREFERRED_PORT} was busy)` : ''} (${IS_BUN ? `Bun ${Bun.version}` : `Node ${process.version} + built-in Bun-compatible TLS`})`);
   log(`providers: ${PROVIDERS.map((p) => `${p.id}${p.gate ? `(gate=${p.gate}${p.key ? '' : ', NO KEY'})` : p.key ? '' : ' (NO KEY)'}`).join(', ')}`);
   log(`default: ${DEFAULT_PROVIDER}, aliases -> ${CFG.aliasTarget}`);
   log(`upstream proxy: ${PROXY_DISPLAY ? `${PROXY_DISPLAY}${PROXY_AUTH ? ' (auth)' : ''}` : 'none (direct)'}`);
   if (PROVIDERS.some((p) => p.gate === 'opencode')) {
-    if (IS_BUN) log('gate transport: native Bun fetch (no helper hop)');
-    else {
-      const runner = findBunRunner();
-      log(runner
-        ? `gate transport: Bun fetch helper (runner ${runner.kind}: ${runner.command})`
-        : 'gate transport: Bun fetch helper (NO Bun runtime found — bundled bun.exe is missing)');
-      if (runner) {
-        // Warm the helper now so the first real request does not pay the process start.
-        ensureHelper()
-          .then((port) => log(`gate helper warm and ready on 127.0.0.1:${port}`))
-          .catch((err) => log(`gate helper warmup failed: ${err.message}`));
-      }
-    }
+    log(IS_BUN
+      ? 'gate transport: native Bun fetch'
+      : 'gate transport: built-in Bun-compatible TLS (bun-tls-fetch.mjs, pure Node — no Bun binary or helper needed)');
   }
   if (PORT !== PREFERRED_PORT) {
     log(`note: clients configured for ${PREFERRED_PORT} will not reach this instance — point them at http://${HOST}:${PORT}/v1 or free the port`);

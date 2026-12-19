@@ -4,7 +4,12 @@ Local OpenAI-compatible gateway that defaults to **OpenCode Cloud's free models*
 (no API key, no AgentRouter needed) and can also route to **AgentRouter** and any other
 OpenAI-style provider — without installing opencode or any CLI for your clients.
 
-```
+It runs on **plain Node.js with zero npm dependencies** — no Bun, no `bun.exe`, no helper
+process, no native modules. The OpenCode free-tier gate is satisfied by a small built-in
+Bun-compatible TLS transport ([`bun-tls-fetch.mjs`](bun-tls-fetch.mjs), pure Node code
+under 15 KB).
+
+```text
 http://127.0.0.1:28910/v1
 ```
 
@@ -14,10 +19,9 @@ in-browser guides at [`/doc`](integrations.html) and [`/doc/ar`](integrations-ar
 
 ## Quick start
 
-**Requirements:** [Node.js](https://nodejs.org/) 18 or newer (tested on Node 24) and, for the
-default free OpenCode provider, a [Bun](https://bun.sh/) runtime (the gateway runs its gate
-fetch helper under Bun). The Windows launcher scripts need `wscript`/PowerShell; on Linux and
-macOS run `node server.mjs` (or `bun server.mjs`) directly.
+**Requirements:** [Node.js](https://nodejs.org/) 18 or newer (tested on Node 24). That is all —
+no Bun, no `bun.exe`, no npm install and no opencode CLI. The Windows launcher scripts
+additionally use `wscript`/PowerShell; on Linux and macOS run `node server.mjs` directly.
 
 1. **Clone the repository**
 
@@ -26,23 +30,7 @@ macOS run `node server.mjs` (or `bun server.mjs`) directly.
    cd opencode-server
    ```
 
-2. **Provide the Bun runtime** (only needed for the gated free OpenCode provider)
-
-   The prebuilt `bun.exe` (~110 MB) is **not committed to this repository**. Put a Bun binary
-   named `bun.exe` (Windows) or `bun` (Linux/macOS) next to `server.mjs`, or point
-   `OPENCODE_BUN_BIN` at any Bun runtime. The server also finds Bun in `~/.bun/bin`, the
-   OpenCode CLI's embedded Bun, or on `PATH`. You can also run the whole gateway under Bun
-   (`bun server.mjs`): native Bun fetch is then used and no helper is spawned.
-
-   ```powershell
-   # Windows example: copy an installed Bun next to server.mjs
-   Copy-Item "$env:USERPROFILE\.bun\bin\bun.exe" .\bun.exe
-   ```
-
-   Without Bun only the default gated provider is affected; plain providers such as AgentRouter
-   still work.
-
-3. **Configure keys** (skip for the free provider)
+2. **Configure keys** (skip for the free provider)
 
    ```powershell
    Copy-Item .env.example .env
@@ -51,22 +39,22 @@ macOS run `node server.mjs` (or `bun server.mjs`) directly.
    Free OpenCode models need no key. For extra providers, add their keys to `.env`, for example
    `AGENTROUTER_API_KEY=...`. `.env` is git-ignored — never commit it.
 
-4. **Start the server**
+3. **Start the server**
 
    ```powershell
    node server.mjs           # foreground on http://127.0.0.1:28910
    wscript start-hidden.vbs  # or hidden in the background (Windows)
    ```
 
-5. **Verify**
+4. **Verify**
 
    ```powershell
    Invoke-RestMethod http://127.0.0.1:28910/health
    Invoke-RestMethod http://127.0.0.1:28910/v1/models
    ```
 
-`.env`, `runtime.json`, `server.log`, `server.err.log` and `bun.exe` are local runtime files
-and are listed in [`.gitignore`](.gitignore).
+`.env`, `runtime.json`, `server.log` and `server.err.log` are local runtime files and are
+listed in [`.gitignore`](.gitignore).
 
 ## Run
 
@@ -110,8 +98,9 @@ The hot path no longer does any network work except the actual model call:
   adding its full latency each time). Now catalogs are seeded from `providers.json`, refreshed in
   the background every 5 minutes, and failures are negative-cached for 60 s.
   `exposeAll: false` providers (the free OpenCode list) never fetch a catalog at all.
-- **The Bun gate helper is started at boot**, not on the first gated request, so the first message
-  after a server start is not seconds slower than the rest.
+- **No helper process to start**: the Bun-compatible TLS transport is built into the Node
+  process (no child process, no extra binary), so the first gated request after a server
+  start pays no helper startup cost.
 - **Streams flush immediately**: response headers are flushed before the first token, `TCP_NODELAY`
   is set on the client socket, and frames are written with backpressure handling. A `: ping` SSE
   comment is sent every 10 s while waiting for the first token so nothing times out silently.
@@ -189,7 +178,7 @@ node server.mjs --proxy=1.2.3.4:8080
 - Precedence: CLI `--proxy` → `OPENCODE_PROXY` (environment or `.env`) → direct.
   `--proxy direct` (also `off`/`none`) forces direct and ignores `OPENCODE_PROXY`.
 - The local listener stays `127.0.0.1:28910`; only upstream egress changes. Gated
-  free-model calls (Bun fetch helper) and keyed/native providers all use the proxy,
+  free-model calls (built-in Bun-compatible TLS transport) and keyed/native providers all use the proxy,
   and nothing falls back to direct if the proxy is unreachable.
 - Credentials are never logged: startup logs, `runtime.json`, `GET /health`, and
   `GET /v1/providers` show only the sanitized `protocol://host:port` (plus
@@ -248,21 +237,17 @@ requests that look like the real OpenCode CLI:
 
 The gateway transparently handles all of this for the provider marked `"gate": "opencode"`:
 
-- **Bun fetch helper** — Node's fetch is rejected by the gate, so for gated providers the
-  gateway spawns `bun-fetch-helper.mjs` under a Bun runtime and tunnels upstream requests
-  through it. A standalone **`bun.exe`** (Bun 1.4.4, ~110 MB) placed next to `server.mjs`
-  is used automatically — no install, no AppData/temp/PATH dependency, no opencode needed.
-  The binary is **not committed to this repository** (see [Quick start](#quick-start));
-  download Bun from <https://bun.sh> or reuse an existing install. Runner lookup order:
-  `OPENCODE_BUN_BIN` / `BUN_BIN` override → bundled `bun.exe`/`bun` next to
-  `server.mjs` → `~/.bun/bin/bun.exe` → `~/.opencode/bin/opencode.exe` → the npm OpenCode
-  CLI's embedded Bun (`%APPDATA%\npm\node_modules\@opencode\cli\bin\opencode.exe`, run with
-  `BUN_BE_BUN=1`) → `bun.exe`/`opencode.exe` on `PATH`. If the gateway itself runs under
-  Bun (`bun.exe server.mjs`), native Bun fetch is used and no helper is spawned. The
-  helper is started and warmed when the gateway boots, listens on a random localhost port, and
-  exits with the gateway; startup logs the chosen runner (`gate transport: … runner bun: …\bun.exe`).
-  **Clients need nothing installed**, and the gateway only needs a Bun runtime available
-  in its own folder or on the machine (nothing else from the OpenCode CLI is used).
+- **Bun-compatible TLS transport** — the gate only accepts requests whose TLS ClientHello
+  carries **Bun's cipher-suite list in Bun's order**. Node's stock `fetch`/`https` sends a
+  different list and is refused with `429 FreeUsageLimitError`, even with identical headers
+  and body. `bun-tls-fetch.mjs` is a small pure-Node HTTPS client (only built-in
+  `node:https`/`tls`/`net`/`zlib`, no dependencies, no binary) that offers exactly Bun's 17
+  cipher suites in Bun's order, advertises ALPN `http/1.1`, adds the default headers Bun's
+  fetch adds (`Accept: */*`, `Accept-Encoding: gzip, deflate, br, zstd`,
+  `Connection: keep-alive`), and decodes compressed responses. It is used automatically in
+  Node; when the gateway itself runs under Bun, native Bun fetch is used instead. **No Bun
+  runtime, no `bun.exe`, no helper process and no install are needed** — clients and the
+  server only need Node.js.
 - **Non-streaming clients** — upstream is always called with `stream: true`; the gateway
   aggregates the SSE stream into a normal `chat.completion` JSON response.
 - **Tool handling** — the injected gate tool is filtered out of responses. If a client
@@ -272,8 +257,9 @@ The gateway transparently handles all of this for the provider marked `"gate": "
 
 Optional provider fields for the gate: `gate: "opencode"`, `gateProject` (defaults to the
 project id in `opencode-gate.json`), `gateEnv` (custom `<env>…</env>` block; defaults to the
-Windows env block in `server.mjs`). Put `OPENCODE_BUN_BIN` in `.env` or the environment only
-if you want to override the Bun runtime; it is not needed for normal use.
+Windows env block in `server.mjs`). Gateway clients never need Bun installed (the original
+OpenCode CLI does), and server admins do not need to configure anything for the TLS
+transport — it is built in.
 
 ### Rate limits and cooldown
 
@@ -376,7 +362,7 @@ New models appear at `/v1/models` as `provider/model` immediately — no restart
 | `models` | curated list; always exposed, even if the upstream catalog is incomplete |
 | `exposeAll` | `true` (default) merges the upstream catalog; `false` exposes only `models` |
 | `anthropic` | `native` (provider speaks `/v1/messages`) or `translate` (convert to `/chat/completions`) — gives Claude Code access to any provider |
-| `gate` | `"opencode"` enables the OpenCode free-tier transport (Bun fetch helper, CLI headers, env block, injected genuine tool) |
+| `gate` | `"opencode"` enables the OpenCode free-tier transport (built-in Bun-compatible TLS, CLI headers, env block, injected genuine tool) |
 | `gateProject` | project header for the gate; defaults to the id in `opencode-gate.json` |
 | `gateEnv` | custom `<env>…</env>` system block for the gate; defaults to the local Windows block |
 | `enabled` | set `false` to keep a provider configured but off |
@@ -401,16 +387,12 @@ provider cooldown described above.
 - Free OpenCode models need no key and no AgentRouter account. AgentRouter rejects
   requests from unknown clients (`401 unauthorized client detected`); it accepts
   `claude-cli/*` and `opencode/*` user agents, which is why `userAgent` is set.
-- **Self-contained runtime** — put a standalone Bun binary (`bun.exe`, or `bun` on
-  Linux/macOS) beside `server.mjs` and it is preferred over anything in AppData, temp or
-  PATH. The binary is not stored in this repository; the only external requirements are
-  Node.js to run `server.mjs` and Bun for the gated free provider (plus `wscript` for the
-  Windows background launcher). Copy the whole folder to move the gateway; delete nothing
-  inside it.
-- The OpenCode gate is strict: requests must use Bun fetch and carry OpenCode's
-  headers/session/env/genuine-tool shape. That is all handled inside the gateway
-  (see `opencode-gate.json`, `bun-fetch-helper.mjs`, and the Bun runtime); clients stay
-  plain OpenAI or Anthropic clients.
+- **Self-contained, zero dependencies** — the gateway is plain Node.js: `server.mjs`,
+  `bun-tls-fetch.mjs` and the JSON/HTML files in this folder. There is nothing to install,
+  no `node_modules`, and no `.exe` to ship — copy the folder to move the gateway.
+- The OpenCode gate is strict: requests must present OpenCode's headers/session/env/tool
+  shape and Bun's TLS cipher list. Both are handled inside the gateway (`opencode-gate.json`,
+  `bun-tls-fetch.mjs`); clients stay plain OpenAI or Anthropic clients.
 - Model names are not guessed: if a model 404s or 503s upstream, the provider simply
   does not serve it on your plan. The server forwards the real error message.
 - `.env` holds live keys — do not commit or share it (it is listed in `.gitignore`).
@@ -423,7 +405,7 @@ provider cooldown described above.
 | [`README.md`](README.md) | This file — setup, endpoints, routing, gate, proxy, providers |
 | [`INTEGRATIONS.md`](INTEGRATIONS.md) | Step-by-step setup for Puter, Claude Code, Python/Node SDKs, curl, browser apps, troubleshooting |
 | [`docs/API.md`](docs/API.md) | HTTP API reference: every endpoint, payloads, streaming, errors |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Internals: request lifecycle, gate transport, helper protocol, streaming, recovery, cooldown, source map |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Internals: request lifecycle, gate transport, Bun-compatible TLS, streaming, recovery, cooldown, source map |
 | [`SECURITY.md`](SECURITY.md) | Secret handling, network exposure, reporting vulnerabilities |
 | [`CHANGELOG.md`](CHANGELOG.md) | Release history |
 | `/doc` and `/doc/ar` | The integration guide served by the running server (English / Arabic RTL) |

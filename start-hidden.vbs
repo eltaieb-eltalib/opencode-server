@@ -10,7 +10,7 @@ sh.CurrentDirectory = dir
 Function ServerRunning()
   ServerRunning = False
   Set svc = GetObject("winmgmts:\\.\root\cimv2")
-  ' Match node.exe and bun.exe so a manually started Bun instance also counts.
+  ' Match node.exe too (and bun.exe if someone runs the server under Bun).
   Set procs = svc.ExecQuery("SELECT CommandLine FROM Win32_Process WHERE Name='node.exe' OR Name='bun.exe'")
   For Each p In procs
     If Not IsNull(p.CommandLine) Then

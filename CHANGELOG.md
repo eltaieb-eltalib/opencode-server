@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here.
 
+## [1.1.0] — 2026-12-19
+
+### Changed
+- **No Bun or `.exe` needed.** The OpenCode gate transport now runs entirely inside
+  Node.js: `bun-tls-fetch.mjs` is a ~14 KB pure-Node HTTPS client (built-in
+  `node:https`/`tls`/`net`/`zlib` only) that presents Bun's TLS cipher-suite list in
+  Bun's order, ALPN `http/1.1` and Bun's default request headers, decompresses
+  gzip/deflate/br/zstd, follows redirects and supports HTTP/HTTPS proxies via CONNECT.
+  OpenCode's gateway accepts its requests exactly like Bun's fetch.
+- Removed the Bun fetch helper process, `bun-fetch-helper.mjs`, the `bun.exe` runtime
+  requirement, Bun runtime discovery and the `OPENCODE_BUN_BIN` / `BUN_BIN` overrides.
+  Requirements are now just Node.js 18+ with zero npm dependencies.
+- Documentation, in-app guides, `.env.example` and security notes updated for the
+  pure-Node transport.
+
 ## [1.0.0] — 2026-12-19
 
 First public release.
@@ -36,9 +51,10 @@ First public release.
 - `"gate": "opencode"` transport: OpenCode CLI headers and session ids, `<env>` system
   block, genuine captured tool definitions from `opencode-gate.json`, tool aliasing and
   filtering, and always-stream upstream calls with aggregation for non-streaming clients.
-- Bun fetch helper (`bun-fetch-helper.mjs`) started and warmed at boot, with automatic
-  Bun runtime discovery (override env vars, local `bun.exe`, `~/.bun`, OpenCode CLI's
-  embedded Bun, `PATH`) or native Bun fetch when the gateway itself runs under Bun.
+- Bun-compatible TLS transport (`bun-tls-fetch.mjs`) with Bun's cipher-suite order,
+  ALPN `http/1.1` and default headers; native Bun fetch is still used if the gateway
+  itself is launched under Bun. (Replaced in 1.1.0: the original 1.0.0 release spawned
+  a Bun helper process and needed a Bun runtime.)
 
 ### Networking
 - Upstream HTTP/HTTPS proxy support on the command line (`--proxy`) or via
@@ -49,4 +65,4 @@ First public release.
   and `claude-code.cmd` / `claude-code.ps1`.
 - Documentation: `README.md`, `INTEGRATIONS.md`, `docs/API.md`, `docs/ARCHITECTURE.md`,
   `SECURITY.md`, bilingual in-app guides, `.env.example`, MIT license.
-- `.gitignore` excludes `.env`, logs, `runtime.json` and the Bun binary.
+- `.gitignore` excludes `.env`, logs and `runtime.json`.

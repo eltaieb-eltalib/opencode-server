@@ -229,7 +229,7 @@
 <b>http://127.0.0.1:28910/v1</b>      ← this server
         │  <em>provider format + key/gate identity + accepted User-Agent</em>
         ▼
-opencode.ai/inference (free, gated — via Bun fetch helper)
+opencode.ai/inference (free, gated — via built-in Bun-compatible TLS)
 agentrouter.org/v1    (optional — key from .env)</div>
 
       <h3>نماذج OpenCode Cloud المجانية (الافتراضي)</h3>
@@ -247,19 +247,19 @@ agentrouter.org/v1    (optional — key from .env)</div>
         وكتلة <code>&lt;env&gt;</code> في رسالة النظام، وتعريف أداة OpenCode حقيقي محفوظ
         (في <code>opencode-gate.json</code>)، و<code>stream: true</code>، وبصمة fetch/TLS الخاصة بـ Bun.
         يضيف الخادم كل ذلك للمزوّدين المعلَّمين بـ <code>"gate": "opencode"</code>.</li>
-        <li><strong>مساعد Bun fetch</strong> — يرفض upstream طلبات fetch القادمة من Node، لذا يشغّل الخادم
-        <code>bun-fetch-helper.mjs</code> عبر بيئة Bun عند بدء التشغيل (يُجهَّز قبل أول طلب)
-        ويمرّر الطلبات من خلاله.
-        ترتيب البحث: تجاوز <code>OPENCODE_BUN_BIN</code>/<code>BUN_BIN</code>، ثم <code>bun.exe</code>
-        المستقل المضمّن بجوار <code>server.mjs</code> مباشرةً (يُستخدم افتراضيًا — لا حاجة لأي شيء خارج هذا المجلد)،
-        ثم <code>~/.bun/bin/bun.exe</code>، ثم <code>~/.opencode/bin/opencode.exe</code>، ثم Bun المضمّن في
-        <code>opencode.exe</code> الخاص بحزمة npm ‏<code>@opencode/cli</code> (مع <code>BUN_BE_BUN=1</code>)،
-        ثم <code>bun.exe</code>/<code>opencode.exe</code> في PATH. تشغيل البوابة نفسها عبر Bun
-        (<code>bun.exe server.mjs</code>) يستخدم fetch الأصلي في Bun دون مساعد. لا يحتاج العملاء إلى
+        <li><strong>نقل TLS متوافق مع Bun</strong> — لا تقبل البوابة إلا الطلبات التي يحمل ClientHello
+        الخاص بها قائمة أجنحة تشفير Bun بترتيبها؛ طلب <code>fetch</code> العادي من Node يُرفض بالرمز
+        <code>429 FreeUsageLimitError</code>. يرسل الخادم طلبات البوابة عبر <code>bun-tls-fetch.mjs</code>،
+        وهو عميل HTTPS نقي بـ Node (وحدات <code>node:https</code>/<code>tls</code>/<code>net</code>/<code>zlib</code>
+        المدمجة فقط، ~14&nbsp;KB) يعرض أجنحة Bun الـ17 بترتيبها، ويعلن ALPN ‏<code>http/1.1</code>،
+        ويضيف ترويسات Bun الافتراضية (<code>Accept: */*</code>، <code>Accept-Encoding: gzip, deflate, br, zstd</code>،
+        <code>Connection: keep-alive</code>) ويفكّ ضغط الاستجابات. <strong>لا توجد عملية مساعدة
+        ولا <code>bun.exe</code> ولا حاجة لبيئة Bun</strong> — Node.js وحده يكفي. تشغيل البوابة نفسها
+        عبر Bun (<code>bun server.mjs</code>) يستخدم fetch الأصلي في Bun. لا يحتاج العملاء إلى
         تثبيت opencode إطلاقًا.</li>
         <li><strong>مخرج البروكسي (Proxy egress)</strong> — <code>--proxy</code> (أو <code>OPENCODE_PROXY</code>
         في البيئة / <code>.env</code>) يوجّه كل طلب إلى upstream — البوابة والكتالوجات والمزوّدين الآخرين —
-        عبر بروكسي HTTP/HTTPS باستخدام مساعد Bun fetch. إذا فشل البروكسي تفشل الطلبات بالرمز
+        عبر بروكسي HTTP/HTTPS باستخدام نقل TLS المتوافق مع Bun المدمج. إذا فشل البروكسي تفشل الطلبات بالرمز
         <code>502</code>، ولا يوجد رجوع مباشر. لا تُسجَّل بيانات الاعتماد في السجلات أبدًا.</li>
         <li><strong>تصفية الأدوات المحقونة</strong> — تُزال أداة البوابة الحقيقية من الاستجابات؛
         وإذا عرّف العميل أداته الخاصة باسم <code>execute</code>/<code>read</code> فيُعاد تسميتها إلى
@@ -277,7 +277,7 @@ agentrouter.org/v1    (optional — key from .env)</div>
             <code>401 unauthorized client detected</code> ما لم يحمل الطلب
             <code>claude-cli/…</code> أو <code>opencode/…</code>؛ وتتطلب نقطة النهاية المجانية في OpenCode
             إضافةً إلى ذلك ترويسات CLI ومعرّف الجلسة وكتلة <code>&lt;env&gt;</code> والأداة الحقيقية والبثّ
-            وBun fetch. تتولى البوابة الأمرين.</li>
+            وTLS المتوافق مع Bun. تتولى البوابة الأمرين.</li>
         <li><strong>توجيه النماذج</strong> — نقطة نهاية واحدة لمزوّدين متعددين، مع صيغة
             <code>provider/model</code> والاختصارات والتجاوز عند الفشل والتهدئة.</li>
       </ol>
@@ -407,7 +407,7 @@ anthropic-version: 2023-06-01</pre></div>
         </table>
       </div>
       <p>يتحدّث AgentRouter لغة Anthropic أصلًا. أما مزوّد OpenCode المجاني فيتحدّث OpenAI فقط، لذا يُترجَم
-      ويُمرَّر عبر البوابة (مساعد Bun fetch + طلب بشكل OpenCode CLI، انظر القسم 1) — وهذا ما يجعل
+      ويُمرَّر عبر البوابة (نقل TLS المتوافق مع Bun + طلب بشكل OpenCode CLI، انظر القسم 1) — وهذا ما يجعل
       Claude Code يعمل مع النماذج المجانية افتراضيًا. التوجيه يتم حسب اسم النموذج:
       <code>opencode/…</code> / النماذج المجانية الافتراضية تُترجَم وتُمرَّر عبر البوابة، بينما
       <code>agentrouter/…</code> يُمرَّر مباشرةً إذا طلبته.</p>
@@ -575,9 +575,8 @@ console.log(await r.json());</pre></div>
       <div class="code"><div class="bar"><span>runtime.json</span><button class="copy">نسخ</button></div><pre>{ "host": "127.0.0.1", "port": 28911, "pid": 14948, "preferredPort": 28910, "proxy": null }</pre></div>
 
       <p>يُبلِغ <code>GET /health</code> عن المنفذ الحي، ويقرأ <code>reload.cmd</code> المنفذ من
-      <code>runtime.json</code>، ويرفض <code>start-hidden.vbs</code> تشغيل نسخة ثانية. مساعد Bun fetch
-      (لنماذج OpenCode المجانية + طلبات upstream عبر البروكسي) يُبدأ ويُجهَّز عند الإقلاع وينتهي مع
-      الخادم. و<code>restart.cmd</code> يوقف كل نسخة عاملة (Node أو Bun) ويبدأ نسخة مخفية واحدة على
+      <code>runtime.json</code>، ويرفض <code>start-hidden.vbs</code> تشغيل نسخة ثانية.
+      و<code>restart.cmd</code> يوقف كل نسخة عاملة ويبدأ نسخة مخفية واحدة على
       المنفذ المفضل ويطبع رابطها.</p>
 
       <h3>بروكسي upstream</h3>
@@ -592,7 +591,7 @@ node server.mjs --proxy=1.2.3.4:8080</pre></div>
         <li>الأولوية: <code>--proxy</code> من CLI ← <code>OPENCODE_PROXY</code> في البيئة أو
         <code>.env</code> ← اتصال مباشر. و<code>--proxy direct</code> (وأيضًا <code>off</code>/<code>none</code>)
         يفرض الاتصال المباشر ويتجاهل <code>OPENCODE_PROXY</code>.</li>
-        <li>كل حركة upstream تستخدم البروكسي: بوابة OpenCode عبر مساعد Bun fetch، وAgentRouter
+        <li>كل حركة upstream تستخدم البروكسي: بوابة OpenCode عبر نقل TLS المتوافق مع Bun المدمج، وAgentRouter
         والمزوّدون الآخرون المتوافقون مع OpenAI، وواجهة Anthropic الأصلية <code>/v1/messages</code>،
         وجلب كتالوجات النماذج. إذا كان البروكسي غير قابل للوصول تفشل الطلبات بالرمز <code>502</code>،
         ولا يوجد رجوع مباشر أبدًا. ويظل العملاء يتصلون فقط بـ <code>127.0.0.1:28910</code>.</li>
@@ -655,17 +654,16 @@ node server.mjs --proxy=1.2.3.4:8080</pre></div>
             <tr><td><code>models</code></td><td>قائمة منسّقة تُحفظ حتى لو كان كتالوج upstream ناقصًا</td></tr>
             <tr><td><code>exposeAll</code></td><td><code>true</code> يدمج كتالوج upstream؛ <code>false</code> يعرض <code>models</code> فقط</td></tr>
             <tr><td><code>anthropic</code></td><td><code>native</code> — المزوّد يتحدّث <code>/v1/messages</code> · <code>translate</code> — التحويل إلى <code>/chat/completions</code> (دعم Claude Code لأي مزوّد)</td></tr>
-            <tr><td><code>gate</code></td><td><code>"opencode"</code> يفعّل نقل البوابة المجانية: مساعد Bun fetch، ترويسات/جلسة CLI، كتلة <code>&lt;env&gt;</code>، أداة حقيقية، بثّ upstream</td></tr>
+            <tr><td><code>gate</code></td><td><code>"opencode"</code> يفعّل نقل البوابة المجانية: نقل TLS متوافق مع Bun، ترويسات/جلسة CLI، كتلة <code>&lt;env&gt;</code>، أداة حقيقية، بثّ upstream</td></tr>
             <tr><td><code>gateProject</code></td><td>ترويسة المشروع للبوابة؛ الافتراضي هو المعرّف في <code>opencode-gate.json</code></td></tr>
             <tr><td><code>gateEnv</code></td><td>كتلة نظام <code>&lt;env&gt;…&lt;/env&gt;</code> مخصصة؛ الافتراضي كتلة Windows المحلية</td></tr>
             <tr><td><code>enabled</code></td><td><code>false</code> يبقي المزوّد مهيّأً لكنه معطّل</td></tr>
           </tbody>
         </table>
       </div>
-      <p>تجاوز اختياري لمساعد Bun في <code>.env</code> أو البيئة:
-      <code>OPENCODE_BUN_BIN</code> / <code>BUN_BIN</code> يشير إلى <code>bun.exe</code> مستقل
-      أو إلى ملف تنفيذي متوافق يحمل Bun (يعمل مع <code>BUN_BE_BUN=1</code>). لا حاجة إليه عادةً:
-      يُستخدم <code>bun.exe</code> المضمّن في مجلد الخادم تلقائيًا.</p>
+      <p>لا حاجة إلى أي بيئة تشغيل أو متغيرات بيئة إضافية لنقل البوابة: ملف
+      <code>bun-tls-fetch.mjs</code> موجود في هذا المجلد ويُحمَّل تلقائيًا بواسطة
+      <code>server.mjs</code>.</p>
     </section>
 
     <!-- 9 -->
@@ -679,13 +677,7 @@ node server.mjs --proxy=1.2.3.4:8080</pre></div>
             <tr><td><code>402 balance is empty</code></td><td>لا يوجد رصيد في حساب المزوّد</td><td>أضف رصيدًا، أو استخدم نموذجًا مجانيًا</td></tr>
             <tr><td><code>429</code> + <code>Retry-After</code></td><td>نفدت نافذة حصة upstream (استجابات 429 المجانية تبدأ أيضًا التهدئة المحلية)</td><td>انتظر التهدئة، أو بدّل النموذج/المزوّد، أو تحقّق من <code>cooldownRemainingSec</code> في <code>/health</code></td></tr>
             <tr><td><code>429 … cooling down … (server-side circuit breaker, upstream was not called)</code></td><td>استجابة 429/503 سابقة بدأت التهدئة</td><td>انتظر <code>retry_after_seconds</code>؛ لا يُرسل أي طلب إلى upstream حتى انتهائها</td></tr>
-            <tr><td><code>No Bun runtime found for the OpenCode gate transport</code></td><td>البوابة تعمل تحت Node ولم يُعثر على Bun</td><td>أعد <code>bun.exe</code> المستقل بجوار <code>server.mjs</code>، أو اضبط <code>OPENCODE_BUN_BIN</code> / <code>BUN_BIN</code> (الملفات التنفيذية التي تحمل Bun تعمل مع <code>BUN_BE_BUN=1</code>)</td></tr>
-            <tr><td><code>bun fetch helper exited</code> في <code>server.log</code></td><td>عملية المساعد ماتت أو قُتلت</td><td>يُعاد تشغيله تلقائيًا في الطلب التالي للبوابة/البروكسي؛ راجع <code>server.err.log</code> إذا تكرر</td></tr>
-            <tr><td><code>/v1/messages</code> يعيد 404</td><td>الخادم يعمل بنسخة قديمة بلا مسار Anthropic</td><td>أعد تشغيل الخادم، ثم تحقّق من <code>POST /v1/messages</code> في <code>server.log</code></td></tr>
-            <tr><td><code>[claude-code:unrecognized_model]</code></td><td>Claude Code يعرف أسماء <code>claude-*</code> فقط</td><td>شكلي — يكتمل الطلب رغم ذلك؛ استخدم <code>--model claude-sonnet-4-5</code> لإسكاته</td></tr>
-            <tr><td><code>/doc/ar</code> يعيد 404</td><td>نسخة قديمة من الخادم أو <code>integrations-ar.html</code> مفقود</td><td>أعد تشغيل الخادم وتأكّد من وجود <code>integrations-ar.html</code> بجوار <code>server.mjs</code></td></tr>
-            <tr><td>فشل النماذج المجانية بينما يعمل AgentRouter</td><td>مساعد Bun مفقود أو تهدئة الطبقة المجانية نشطة</td><td>راجع <code>server.log</code> بحثًا عن سطر جاهزية المساعد و<code>cooldownRemainingSec</code> في <code>/health</code></td></tr>
-            <tr><td><code>502</code> + <code>ECONNREFUSED</code> / خطأ اتصال البروكسي عند تعيين بروكسي</td><td>البروكسي غير قابل للوصول، أو الرابط خاطئ، أو بيانات الاعتماد خاطئة</td><td>تحقّق من <code>proxy.url</code> في <code>/health</code> واختبر البروكسي؛ الطلبات لا ترجع إلى الاتصال المباشر أبدًا</td></tr>
+            <tr><td><code>502</code> + خطأ CONNECT/TLS للبروكسي عند تعيين بروكسي</td><td>البروكسي غير قابل للوصول، أو الرابط خاطئ، أو بيانات الاعتماد خاطئة</td><td>تحقّق من <code>proxy.url</code> في <code>/health</code> واختبر البروكسي؛ الطلبات لا ترجع إلى الاتصال المباشر أبدًا</td></tr>
             <tr><td>الخادم يخرج عند البدء مع <code>unsupported proxy protocol</code></td><td><code>--proxy</code> / <code>OPENCODE_PROXY</code> ليس <code>http://</code> أو <code>https://</code></td><td>استخدم رابط بروكسي HTTP/HTTPS (المخطط اختياري مع <code>IP:PORT</code>)؛ راجع <code>server.err.log</code> عند التشغيل المخفي</td></tr>
             <tr><td><code>404</code> / <code>503 no available channel</code></td><td>المزوّد لا يقدّم هذا النموذج في خطتك</td><td>اختر نموذجًا آخر</td></tr>
             <tr><td><code>502 All providers failed</code></td><td>رفض جميع المزوّدين الطلب</td><td>راجع <code>server.log</code> لرسالة upstream</td></tr>
@@ -697,7 +689,7 @@ node server.mjs --proxy=1.2.3.4:8080</pre></div>
       </div>
       <p>السجلات: <code>server.log</code> (كل طلب: سطر <code>-&gt;</code> بالنموذج والمسار وحالة البثّ وعدد
       الرسائل/الأدوات، ثم سطر <code>&lt;-</code> يحوي <code>first-token</code> و<code>total</code> وعدد
-      <code>frames</code> المبثوثة، إضافةً إلى أسطر المساعد/التهدئة) و
+      <code>frames</code> المبثوثة، إضافةً إلى أسطر التهدئة) و
       <code>server.err.log</code> (الأعطال).</p>
     </section>
 
@@ -709,8 +701,7 @@ node server.mjs --proxy=1.2.3.4:8080</pre></div>
           <thead><tr><th>الملف</th><th>الدور</th></tr></thead>
           <tbody>
             <tr><td><code>server.mjs</code></td><td>البوابة نفسها (التوجيه، نقل البوابة، الترجمة، التهدئة)</td></tr>
-            <tr><td><code>bun.exe</code></td><td>بيئة Bun المستقلة المضمّنة (1.4.4) لتشغيل مساعد fetch للبوابة — دون تثبيت أو ملفات مؤقتة أو مجلدات خارجية</td></tr>
-            <tr><td><code>bun-fetch-helper.mjs</code></td><td>مساعد Bun المحلي HTTP←fetch المستخدم لبوابة OpenCode وكل طلبات upstream عبر البروكسي</td></tr>
+            <tr><td><code>bun-tls-fetch.mjs</code></td><td>نقل TLS نقي بـ Node ومتوافق مع Bun يُستخدم لبوابة OpenCode وكل طلبات upstream عبر البروكسي (~14&nbsp;KB، بلا اعتماديات أو ملفات تنفيذية)</td></tr>
             <tr><td><code>opencode-gate.json</code></td><td>تعريفات أدوات OpenCode الحقيقية المحفوظة + معرّف المشروع للبوابة</td></tr>
             <tr><td><code>providers.json</code></td><td>إعداد المزوّدين والنماذج (OpenCode المجاني الافتراضي + AgentRouter)</td></tr>
             <tr><td><code>.env</code> / <code>.env.example</code></td><td>مفاتيح API والتجاوزات الاختيارية (لا تشارك <code>.env</code> أبدًا)</td></tr>

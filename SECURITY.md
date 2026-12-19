@@ -50,5 +50,6 @@ reproduce. Non-security bugs can be reported as normal GitHub issues.
 The gateway forwards requests to the providers you configure (OpenCode Cloud,
 AgentRouter, …). Your use of those providers is governed by their own terms and privacy
 policies. The OpenCode free tier is accessed through the `"gate": "opencode"` transport,
-which relies on `opencode-gate.json` and a Bun runtime; make sure such use is acceptable
+which relies on `opencode-gate.json` and the built-in Bun-compatible TLS transport
+(`bun-tls-fetch.mjs`); make sure such use is acceptable
 for your situation.

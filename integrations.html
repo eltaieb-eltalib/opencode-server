@@ -225,7 +225,7 @@
 <b>http://127.0.0.1:28910/v1</b>      ← this server
         │  <em>provider format + key/gate identity + accepted User-Agent</em>
         ▼
-opencode.ai/inference (free, gated — via Bun fetch helper)
+opencode.ai/inference (free, gated — via built-in Bun-compatible TLS)
 agentrouter.org/v1    (optional — key from .env)</div>
 
       <h3>Free OpenCode Cloud models (default)</h3>
@@ -244,19 +244,22 @@ agentrouter.org/v1    (optional — key from .env)</div>
         definition (stored in <code>opencode-gate.json</code>), <code>stream: true</code>, and Bun's
         fetch/TLS fingerprint. The server adds all of it for providers marked
         <code>"gate": "opencode"</code>.</li>
-        <li><strong>Bun fetch helper</strong> — Node's fetch is rejected, so the gateway spawns
-        <code>bun-fetch-helper.mjs</code> under a Bun runtime at startup (warmed before the first
-        request) and tunnels requests through it. Lookup order: <code>OPENCODE_BUN_BIN</code>/<code>BUN_BIN</code> override,
-        the bundled standalone <code>bun.exe</code> right next to <code>server.mjs</code> (used by
-        default — nothing outside this folder needed), standalone <code>~/.bun/bin/bun.exe</code>,
-        <code>~/.opencode/bin/opencode.exe</code>, the Bun embedded in npm's <code>@opencode/cli</code>
-        <code>opencode.exe</code> (<code>BUN_BE_BUN=1</code>), then <code>bun.exe</code>/<code>opencode.exe</code>
-        on PATH. Running the gateway itself under Bun (<code>bun.exe server.mjs</code>) uses native Bun
-        fetch and no helper. Clients never need opencode installed.</li>
+        <li><strong>Bun-compatible TLS transport</strong> — the gate accepts only requests whose
+        TLS ClientHello carries Bun's cipher-suite list in Bun's order; a stock Node
+        <code>fetch</code> is refused with <code>429 FreeUsageLimitError</code>. The gateway sends
+        gated requests with <code>bun-tls-fetch.mjs</code>, a pure-Node HTTPS client (built-in
+        <code>node:https</code>/<code>tls</code>/<code>net</code>/<code>zlib</code> only, ~14&nbsp;KB)
+        that offers Bun's 17 cipher suites in Bun's order, advertises ALPN <code>http/1.1</code>, adds
+        Bun's default headers (<code>Accept: */*</code>, <code>Accept-Encoding: gzip, deflate, br, zstd</code>,
+        <code>Connection: keep-alive</code>) and decodes compressed responses. There is
+        <strong>no helper process, no <code>bun.exe</code> and no Bun runtime requirement</strong> —
+        plain Node.js is enough. Running the gateway itself under Bun
+        (<code>bun server.mjs</code>) uses native Bun fetch. Clients never need opencode installed.</li>
         <li><strong>Proxy egress</strong> — <code>--proxy</code> (or <code>OPENCODE_PROXY</code> in the
         environment / <code>.env</code>) routes every upstream request — gate, catalogs and other
-        providers — through an HTTP/HTTPS proxy via the Bun fetch helper. If the proxy fails, requests
-        fail with <code>502</code>; nothing falls back to direct. Credentials are never logged.</li>
+        providers — through an HTTP/HTTPS proxy using the built-in Bun-compatible TLS transport. If the
+        proxy fails, requests fail with <code>502</code>; nothing falls back to direct. Credentials are
+        never logged.</li>
         <li><strong>Injected tool filtering</strong> — the genuine gate tool is removed from responses;
         if a client defines its own <code>execute</code>/<code>read</code> tool, it is aliased upstream
         and its name mapped back.</li>
@@ -403,7 +406,7 @@ anthropic-version: 2023-06-01</pre></div>
         </table>
       </div>
       <p>AgentRouter speaks Anthropic natively. The free OpenCode provider only speaks OpenAI, so it is
-      <strong>translated</strong> and <strong>gated</strong> (Bun fetch helper + OpenCode CLI-shaped request,
+      <strong>translated</strong> and <strong>gated</strong> (built-in Bun-compatible TLS + OpenCode CLI-shaped request,
       see section 1) — which makes Claude Code work with the free models by default. Routing is by model
       name: <code>opencode/…</code> / default free models are translated + gated, while
       <code>agentrouter/…</code> is passed straight through if you request it.</p>
@@ -572,9 +575,8 @@ console.log(await r.json());</pre></div>
       <div class="code"><div class="bar"><span>runtime.json</span><button class="copy">copy</button></div><pre>{ "host": "127.0.0.1", "port": 28911, "pid": 14948, "preferredPort": 28910, "proxy": null }</pre></div>
 
       <p><code>GET /health</code> reports the live port, <code>reload.cmd</code> reads it from
-      <code>runtime.json</code>, and <code>start-hidden.vbs</code> refuses to start a second copy. The Bun fetch helper
-      (free OpenCode models + proxied upstreams) is started and warmed at boot; it exits with the server.
-      <code>restart.cmd</code> stops every running copy (Node or Bun), starts one hidden instance on the
+      <code>runtime.json</code>, and <code>start-hidden.vbs</code> refuses to start a second copy.
+      <code>restart.cmd</code> stops every running copy, starts one hidden instance on the
       preferred port and prints its URL.</p>
 
       <h3>Upstream proxy</h3>
@@ -589,7 +591,7 @@ node server.mjs --proxy=1.2.3.4:8080</pre></div>
         <li>Precedence: CLI <code>--proxy</code> → <code>OPENCODE_PROXY</code> in the environment or
         <code>.env</code> → direct. <code>--proxy direct</code> (also <code>off</code>/<code>none</code>)
         forces direct and ignores <code>OPENCODE_PROXY</code>.</li>
-        <li>All upstream traffic uses the proxy: the OpenCode gate via the Bun fetch helper,
+        <li>All upstream traffic uses the proxy: the OpenCode gate via the built-in Bun-compatible TLS transport,
         AgentRouter and other OpenAI providers, native Anthropic <code>/v1/messages</code>, and model
         catalog fetches. If the proxy is unreachable, requests fail with <code>502</code>; they never fall
         back to direct. Clients still connect only to <code>127.0.0.1:28910</code>.</li>
@@ -652,17 +654,16 @@ node server.mjs --proxy=1.2.3.4:8080</pre></div>
             <tr><td><code>models</code></td><td>curated list, kept even if the upstream catalog is incomplete</td></tr>
             <tr><td><code>exposeAll</code></td><td><code>true</code> merges the upstream catalog; <code>false</code> exposes only <code>models</code></td></tr>
             <tr><td><code>anthropic</code></td><td><code>native</code> — provider speaks <code>/v1/messages</code> · <code>translate</code> — convert to <code>/chat/completions</code> (Claude Code support for any provider)</td></tr>
-            <tr><td><code>gate</code></td><td><code>"opencode"</code> enables the free-tier gate transport: Bun fetch helper, CLI headers/session, <code>&lt;env&gt;</code> block, genuine tool, upstream streaming</td></tr>
+            <tr><td><code>gate</code></td><td><code>"opencode"</code> enables the free-tier gate transport: built-in Bun-compatible TLS, CLI headers/session, <code>&lt;env&gt;</code> block, genuine tool, upstream streaming</td></tr>
             <tr><td><code>gateProject</code></td><td>project header for the gate; defaults to the id in <code>opencode-gate.json</code></td></tr>
             <tr><td><code>gateEnv</code></td><td>custom <code>&lt;env&gt;…&lt;/env&gt;</code> system block; defaults to the local Windows block</td></tr>
             <tr><td><code>enabled</code></td><td><code>false</code> keeps it configured but off</td></tr>
           </tbody>
         </table>
       </div>
-      <p>Optional Bun helper override in <code>.env</code> or the environment:
-      <code>OPENCODE_BUN_BIN</code> / <code>BUN_BIN</code> pointing at a standalone <code>bun.exe</code>
-      or at a compatible executable carrying Bun (run with <code>BUN_BE_BUN=1</code>). Not needed
-      normally: the bundled <code>bun.exe</code> in the server folder is used automatically.</p>
+      <p>No extra runtime or environment variables are needed for the gate transport:
+      <code>bun-tls-fetch.mjs</code> ships in this folder and is loaded automatically by
+      <code>server.mjs</code>.</p>
     </section>
 
     <!-- 9 -->
@@ -676,13 +677,7 @@ node server.mjs --proxy=1.2.3.4:8080</pre></div>
             <tr><td><code>402 balance is empty</code></td><td>provider account has no credit</td><td>add credit, or use a free model</td></tr>
             <tr><td><code>429</code> + <code>Retry-After</code></td><td>upstream quota window exhausted (free-tier 429s also start the local cooldown)</td><td>wait for the cooldown, switch model/provider, or check <code>cooldownRemainingSec</code> in <code>/health</code></td></tr>
             <tr><td><code>429 … cooling down … (server-side circuit breaker, upstream was not called)</code></td><td>a previous 429/503 started the cooldown</td><td>wait <code>retry_after_seconds</code>; no upstream call is made until it expires</td></tr>
-            <tr><td><code>No Bun runtime found for the OpenCode gate transport</code></td><td>gateway runs under Node and no Bun was found</td><td>put the standalone <code>bun.exe</code> back next to <code>server.mjs</code>, or set <code>OPENCODE_BUN_BIN</code> / <code>BUN_BIN</code> (executables with embedded Bun are run with <code>BUN_BE_BUN=1</code>)</td></tr>
-            <tr><td><code>bun fetch helper exited</code> in <code>server.log</code></td><td>helper process died or was killed</td><td>next gated request restarts it automatically; check <code>server.err.log</code> if it repeats</td></tr>
-            <tr><td><code>/v1/messages</code> returns 404</td><td>server running an older build without the Anthropic route</td><td>restart the server, then check <code>POST /v1/messages</code> in <code>server.log</code></td></tr>
-            <tr><td><code>[claude-code:unrecognized_model]</code></td><td>Claude Code only knows <code>claude-*</code> names</td><td>cosmetic — the request still completes; use <code>--model claude-sonnet-4-5</code> to silence it</td></tr>
-            <tr><td><code>/doc/ar</code> returns 404</td><td>old server build or <code>integrations-ar.html</code> is missing</td><td>restart the server and keep <code>integrations-ar.html</code> next to <code>server.mjs</code></td></tr>
-            <tr><td>free models fail while AgentRouter works</td><td>Bun helper missing or free-tier cooldown active</td><td>check <code>server.log</code> for the helper ready line and <code>/health</code> <code>cooldownRemainingSec</code></td></tr>
-            <tr><td><code>502</code> + <code>ECONNREFUSED</code> / proxy connect error when a proxy is set</td><td>proxy unreachable, wrong URL or bad credentials</td><td>verify <code>proxy.url</code> in <code>/health</code> and test the proxy; requests never fall back to direct</td></tr>
+            <tr><td><code>502</code> + proxy CONNECT/TLS error when a proxy is set</td><td>proxy unreachable, wrong URL or bad credentials</td><td>verify <code>proxy.url</code> in <code>/health</code> and test the proxy; requests never fall back to direct</td></tr>
             <tr><td>server exits at startup with <code>unsupported proxy protocol</code></td><td><code>--proxy</code> / <code>OPENCODE_PROXY</code> is not <code>http://</code> or <code>https://</code></td><td>use an HTTP/HTTPS proxy URL (scheme optional for <code>IP:PORT</code>); check <code>server.err.log</code> when launched hidden</td></tr>
             <tr><td><code>404</code> / <code>503 no available channel</code></td><td>provider does not serve that model on your plan</td><td>pick another model</td></tr>
             <tr><td><code>502 All providers failed</code></td><td>every provider rejected the request</td><td>check <code>server.log</code> for the upstream message</td></tr>
@@ -694,7 +689,7 @@ node server.mjs --proxy=1.2.3.4:8080</pre></div>
       </div>
       <p>Logs: <code>server.log</code> (every request: a <code>-&gt;</code> line with model, route, stream,
       message/tool counts, then a <code>&lt;-</code> line with <code>first-token</code>, <code>total</code> and
-      streamed <code>frames</code>, plus helper/cooldown lines) and <code>server.err.log</code> (crashes).</p>
+      streamed <code>frames</code>, plus cooldown lines) and <code>server.err.log</code> (crashes).</p>
     </section>
 
     <!-- 10 -->
@@ -705,8 +700,7 @@ node server.mjs --proxy=1.2.3.4:8080</pre></div>
           <thead><tr><th>File</th><th>Role</th></tr></thead>
           <tbody>
             <tr><td><code>server.mjs</code></td><td>the gateway itself (routing, gate transport, translation, cooldown)</td></tr>
-            <tr><td><code>bun.exe</code></td><td>bundled standalone Bun runtime (1.4.4) used to run the gate fetch helper — no install, temp files or external folders needed</td></tr>
-            <tr><td><code>bun-fetch-helper.mjs</code></td><td>local Bun HTTP→fetch helper used for the OpenCode gate and all proxied upstream requests</td></tr>
+            <tr><td><code>bun-tls-fetch.mjs</code></td><td>pure-Node Bun-compatible TLS transport used for the OpenCode gate and all proxied upstream requests (~14&nbsp;KB, no dependencies, no binary)</td></tr>
             <tr><td><code>opencode-gate.json</code></td><td>captured genuine OpenCode tool definitions + project id for the gate</td></tr>
             <tr><td><code>providers.json</code></td><td>provider + model configuration (free OpenCode default + AgentRouter)</td></tr>
             <tr><td><code>.env</code> / <code>.env.example</code></td><td>API keys and optional overrides (never share <code>.env</code>)</td></tr>
