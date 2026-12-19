@@ -337,21 +337,19 @@ Invoke-RestMethod http://127.0.0.1:28910/v1/chat/completions -Method Post -Conte
     <!-- 3 -->
     <section id="puter">
       <h2><span class="idx">03</span>Puter</h2>
-      <p>وكيل Puter لديك يملك بالفعل مزوّدًا متوافقًا مع OpenAI باسم <code>opencode</code>، لكنه
-      كان يشير إلى <code>scripts/opencode-bridge.mjs</code> على المنفذ <strong>28900</strong> — وذلك الجسر
-      يشغّل <code>opencode serve --service</code>، وهو بالضبط الاعتماد الذي تريد إزالته. التثبيت
-      النشط هو <code>F:\puter agent for windows</code> (و<code>F:\puter-agent</code> نسخة أقدم).</p>
+      <p>مزوّد <code>opencode</code> المتوافق مع OpenAI في وكيل Puter يتحدّث الآن مباشرةً مع هذا
+      الخادم على <code>http://127.0.0.1:28910/v1</code>. الجسر القديم
+      <code>scripts/opencode-bridge.mjs</code> على المنفذ <strong>28900</strong> اختفى — لا عملية جسر
+      ولا حاجة إلى <code>opencode serve</code>. التثبيت النشط هو
+      <code>F:\puter agent for windows</code> (و<code>F:\puter-agent</code> نسخة أقدم).</p>
 
       <h3>توجيه Puter إلى هذا الخادم</h3>
-      <p>عدّل <code>F:\puter agent for windows\.env</code>:</p>
-      <div class="code"><div class="bar"><span>F:\puter agent for windows\.env</span><button class="copy">نسخ</button></div><pre># كان: http://127.0.0.1:28900/v1   (جسر ← يحتاج opencode)
-OPENCODE_BASE_URL=http://127.0.0.1:28910/v1
+      <p>ملف <code>providers/compatible.js</code> يضبط إعداد <code>opencode</code> افتراضيًا على
+      <code>http://127.0.0.1:28910/v1</code>، ويستطيع <code>.env</code> تجاوزه:</p>
+      <div class="code"><div class="bar"><span>F:\puter agent for windows\.env</span><button class="copy">نسخ</button></div><pre>OPENCODE_BASE_URL=http://127.0.0.1:28910/v1
 
 # يتجاهل الخادم هذه القيمة؛ أي نص غير فارغ يكفي
-OPENCODE_API_KEY=local
-
-# تأكّد من أن الوكيل يستخدم هذا المزوّد
-AGENT_PROVIDER=opencode</pre></div>
+OPENCODE_API_KEY=local</pre></div>
 
       <div class="note">
         <strong>التكرار.</strong> قارئ <code>.env</code> في Puter يعتمد أول ظهور: إذا تكرر
@@ -360,11 +358,35 @@ AGENT_PROVIDER=opencode</pre></div>
         <code>28911</code>/<code>28900</code> لا يفعل شيئًا بصمت).
       </div>
 
-      <p>استخدم <code>subq-savant-1.4-free</code> أو <code>deepseek-v4.1-flash-free</code> أو أي نموذج
-      مجاني آخر كاسم النموذج. في واجهة Puter اختر نموذجًا يخدمه هذا الخادم فعليًا: اسم قديم مثل
-      <code>subq-savant-latest</code> يفشل عند upstream برسالة <code>Model is unavailable</code>.</p>
+      <p>اترك <code>AGENT_PROVIDER</code> غير مضبوط حتى يتحدّد مزوّد البدء من
+      <code>config/connect.json</code> — الذي تكتبه الواجهة الرسومية. مع المزوّد
+      <code>opencode</code> يبدأ الوكيل افتراضيًا بالنموذج
+      <code>opencode/deepseek-v4.1-flash-free</code>.</p>
 
-      <h3>إيقاف الجسر القديم</h3>
+      <h3>اختيار المزوّد والنموذج من واجهة Puter الرسومية</h3>
+      <p>شغّل الواجهة عبر <code>rub web.bat</code> (ينفّذ <code>node open-puter-web.mjs</code>؛ لم يعد
+      المشغّل يثبّت نموذجًا) وافتح رابط <code>http://127.0.0.1:8787/?token=…</code> المطبوع.
+      قائمتا المزوّد والنموذج في الترويسة تُملآن من
+      <code>GET http://127.0.0.1:28910/v1/models</code>:</p>
+      <ul>
+        <li><strong>المزوّد:</strong> اختر <code>opencode</code>؛ بقية المزوّدين تبقى متاحة.</li>
+        <li><strong>النموذج:</strong> كل النماذج التي يخدمها الخادم — نماذج OpenCode Cloud المجانية
+        ونماذج AgentRouter، كل منها بصيغة <code>provider/id</code> وبالاسم المجرّد <code>id</code>
+        (30 مدخلًا بإعداد OpenCode + AgentRouter الافتراضي).</li>
+        <li><strong>الاختيار:</strong> اختيار نموذج يرسل <code>/api/connect</code> الذي ينفّذ نفس أمر
+        <code>/connect</code> في الطرفية، ويحفظ <code>config/connect.json</code>، ويحدّث الجلسة النشطة.</li>
+      </ul>
+
+      <p>لم يعد <code>web/server.js</code> يشغّل جسرًا عند اختيار <code>opencode</code>؛ التبديل يذهب
+      مباشرةً إلى <code>/connect</code>.</p>
+
+      <p>استخدم <code>deepseek-v4.1-flash-free</code> أو <code>opencode/deepseek-v4.1-flash-free</code>
+      أو <code>subq-savant-1.4-free</code> أو أي نموذج آخر من القائمة — دون مفتاح AgentRouter أو رصيد.
+      الاسم القديم مثل <code>subq-savant-latest</code> المحفوظ في جلسة قديمة لا يخدمه
+      <code>opencode</code>؛ اختر نموذجًا من القائمة مرة واحدة لاستبداله.</p>
+
+      <h3>تنظيف الجسر القديم</h3>
+      <p>إذا كان إعداد Puter أقدم ما زال يشغّل الجسر على المنفذ <strong>28900</strong>، أوقفه:</p>
       <div class="code"><div class="bar"><span>powershell</span><button class="copy">نسخ</button></div><pre>Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
   Where-Object { $_.CommandLine -like '*opencode-bridge.mjs*' } |
   ForEach-Object { Stop-Process -Id $_.ProcessId -Force }</pre></div>

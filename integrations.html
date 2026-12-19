@@ -336,21 +336,19 @@ Invoke-RestMethod http://127.0.0.1:28910/v1/chat/completions -Method Post -Conte
     <!-- 3 -->
     <section id="puter">
       <h2><span class="idx">03</span>Puter</h2>
-      <p>Your Puter agent already has an OpenAI-compatible provider named <code>opencode</code>, but it
-      used to point at <code>scripts/opencode-bridge.mjs</code> on port <strong>28900</strong> — and that bridge
-      spawns <code>opencode serve --service</code>, the exact dependency to remove. The active install is
+      <p>The Puter agent's OpenAI-compatible provider named <code>opencode</code> talks directly to
+      this server at <code>http://127.0.0.1:28910/v1</code>. The old
+      <code>scripts/opencode-bridge.mjs</code> on port <strong>28900</strong> is gone — no bridge process
+      and no <code>opencode serve</code> needed. The active install is
       <code>F:\puter agent for windows</code> (<code>F:\puter-agent</code> is an older copy).</p>
 
       <h3>Point Puter at this server</h3>
-      <p>Edit <code>F:\puter agent for windows\.env</code>:</p>
-      <div class="code"><div class="bar"><span>F:\puter agent for windows\.env</span><button class="copy">copy</button></div><pre># was: http://127.0.0.1:28900/v1   (bridge → requires opencode)
-OPENCODE_BASE_URL=http://127.0.0.1:28910/v1
+      <p><code>providers/compatible.js</code> already defaults the <code>opencode</code> preset to
+      <code>http://127.0.0.1:28910/v1</code>, and <code>.env</code> can still override it:</p>
+      <div class="code"><div class="bar"><span>F:\puter agent for windows\.env</span><button class="copy">copy</button></div><pre>OPENCODE_BASE_URL=http://127.0.0.1:28910/v1
 
 # the server ignores this value; any non-empty string works
-OPENCODE_API_KEY=local
-
-# make sure the agent uses that provider
-AGENT_PROVIDER=opencode</pre></div>
+OPENCODE_API_KEY=local</pre></div>
 
       <div class="note">
         <strong>Duplicates.</strong> Puter's <code>.env</code> loader is first-occurrence-wins: if
@@ -359,11 +357,35 @@ AGENT_PROVIDER=opencode</pre></div>
         (a later <code>28911</code>/<code>28900</code> line silently does nothing).
       </div>
 
-      <p>Use <code>subq-savant-1.4-free</code>, <code>deepseek-v4.1-flash-free</code> or any other free
-      model as the model name. In the Puter UI pick a model this server actually serves: a stale name such
-      as <code>subq-savant-latest</code> fails upstream with <code>Model is unavailable</code>.</p>
+      <p>Leave <code>AGENT_PROVIDER</code> unset so <code>config/connect.json</code> — written by the
+      GUI — decides the startup provider. With provider <code>opencode</code>, startup resolves to
+      <code>opencode/deepseek-v4.1-flash-free</code> by default.</p>
 
-      <h3>Stop the old bridge</h3>
+      <h3>Choose provider and model in the Puter web GUI</h3>
+      <p>Start the web UI with <code>rub web.bat</code> (it runs <code>node open-puter-web.mjs</code>;
+      no model is hard-coded in the launcher) and open the printed
+      <code>http://127.0.0.1:8787/?token=…</code> link. The header's provider and model selects are
+      filled from <code>GET http://127.0.0.1:28910/v1/models</code>:</p>
+      <ul>
+        <li><strong>Provider:</strong> pick <code>opencode</code>; the other providers stay available.</li>
+        <li><strong>Model:</strong> every model this server returns — OpenCode Cloud free models and
+        AgentRouter models, each as <code>provider/id</code> and bare <code>id</code> (30 entries with the
+        default OpenCode + AgentRouter setup).</li>
+        <li><strong>Selection:</strong> picking a model posts <code>/api/connect</code>, which runs the same
+        <code>/connect</code> command as the terminal, saves <code>config/connect.json</code>, and updates
+        the active session.</li>
+      </ul>
+
+      <p><code>web/server.js</code> no longer spawns a bridge when <code>opencode</code> is selected;
+      switching goes straight to <code>/connect</code>.</p>
+
+      <p>Use <code>deepseek-v4.1-flash-free</code>, <code>opencode/deepseek-v4.1-flash-free</code>,
+      <code>subq-savant-1.4-free</code> or any other model from the list — no AgentRouter key or credit
+      required. A stale name such as <code>subq-savant-latest</code> saved in an older session is not
+      served by <code>opencode</code>; pick a model from the dropdown once to replace it.</p>
+
+      <h3>Old bridge cleanup</h3>
+      <p>If an older Puter setup still runs the bridge on port <strong>28900</strong>, stop it:</p>
       <div class="code"><div class="bar"><span>powershell</span><button class="copy">copy</button></div><pre>Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
   Where-Object { $_.CommandLine -like '*opencode-bridge.mjs*' } |
   ForEach-Object { Stop-Process -Id $_.ProcessId -Force }</pre></div>
