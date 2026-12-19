@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>opencode-server — Integrations Guide</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-soft: #131a23;
+    --panel: #161e28;
+    --border: #253141;
+    --text: #d7e0ea;
+    --muted: #8b9bb0;
+    --accent: #4dd4ac;
+    --accent-dim: #2b8f74;
+    --warn: #f0b849;
+    --bad: #ef6b73;
+    --code: #0a0f15;
+    --mono: "Cascadia Mono", "Consolas", "SF Mono", "Menlo", monospace;
+    --sans: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 15.5px;
+    line-height: 1.65;
+  }
+  .layout { display: grid; grid-template-columns: 270px 1fr; min-height: 100vh; }
+
+  /* ---------- sidebar ---------- */
+  aside {
+    position: sticky; top: 0; align-self: start;
+    height: 100vh; overflow-y: auto;
+    background: var(--bg-soft);
+    border-right: 1px solid var(--border);
+    padding: 22px 18px 40px;
+  }
+  .brand { font-weight: 700; font-size: 16px; letter-spacing: .2px; }
+  .brand span { color: var(--accent); }
+  .status {
+    display: inline-flex; align-items: center; gap: 7px;
+    margin: 10px 0 18px; padding: 4px 10px;
+    font-size: 12px; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 20px;
+    background: #0f151c;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .lang { margin: 0 0 16px; }
+  .lang a {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px;
+    border: 1px solid var(--border); border-radius: 20px; background: #0f151c;
+    color: var(--muted); font-size: 12.5px; text-decoration: none;
+  }
+  .lang a:hover { color: var(--accent); border-color: var(--accent-dim); text-decoration: none; }
+  nav a {
+    display: block; padding: 7px 10px; margin: 2px 0;
+    color: var(--muted); text-decoration: none;
+    border-left: 2px solid transparent; border-radius: 0 6px 6px 0;
+    font-size: 13.5px;
+  }
+  nav a:hover { color: var(--text); background: #18212c; }
+  nav a.active { color: var(--accent); border-left-color: var(--accent); background: #16202a; }
+  nav .num { display: inline-block; width: 20px; color: #55657a; font-variant-numeric: tabular-nums; }
+  nav a.active .num { color: var(--accent-dim); }
+
+  /* ---------- main ---------- */
+  main { padding: 48px 56px 120px; max-width: 1020px; }
+  header.hero { margin-bottom: 46px; }
+  .kicker { text-transform: uppercase; letter-spacing: 2.5px; font-size: 11.5px; color: var(--accent); font-weight: 600; }
+  h1 { font-size: 34px; line-height: 1.2; margin: 10px 0 12px; letter-spacing: -.3px; }
+  .lede { color: var(--muted); font-size: 16px; max-width: 70ch; }
+
+  section { margin: 54px 0 0; scroll-margin-top: 24px; }
+  h2 {
+    font-size: 22px; margin: 0 0 14px; padding-bottom: 9px;
+    border-bottom: 1px solid var(--border); letter-spacing: -.2px;
+  }
+  h2 .idx { color: var(--accent-dim); font-weight: 500; margin-right: 8px; }
+  h3 { font-size: 16px; margin: 28px 0 10px; color: #e8eef6; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 10px 0; padding-left: 22px; }
+  li { margin: 5px 0; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code {
+    font-family: var(--mono); font-size: 13px;
+    background: #1b2531; border: 1px solid var(--border);
+    padding: 1px 6px; border-radius: 5px; color: #bfe9dd;
+  }
+
+  /* ---------- code blocks ---------- */
+  .code {
+    position: relative; margin: 14px 0;
+    background: var(--code); border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden;
+  }
+  .code .bar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 7px 12px; background: #0f151c; border-bottom: 1px solid var(--border);
+    font-size: 11.5px; color: var(--muted); letter-spacing: .6px; text-transform: uppercase;
+  }
+  .code pre {
+    margin: 0; padding: 14px 16px; overflow-x: auto;
+    font-family: var(--mono); font-size: 13px; line-height: 1.6; color: #cfe3dc;
+  }
+  .copy {
+    cursor: pointer; background: transparent; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 5px;
+    padding: 2px 9px; font-size: 11px; font-family: var(--sans);
+  }
+  .copy:hover { color: var(--accent); border-color: var(--accent-dim); }
+  .copy.done { color: var(--accent); border-color: var(--accent); }
+
+  /* ---------- tables ---------- */
+  .tablewrap { overflow-x: auto; margin: 16px 0; border: 1px solid var(--border); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 13px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: #131b24; color: #a9bacd; font-weight: 600; font-size: 12.5px; text-transform: uppercase; letter-spacing: .7px; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #121a23; }
+  td code { white-space: nowrap; }
+
+  /* ---------- callouts ---------- */
+  .note {
+    border-left: 3px solid var(--accent); background: #12211c;
+    padding: 12px 16px; margin: 16px 0; border-radius: 0 8px 8px 0;
+  }
+  .warn { border-left-color: var(--warn); background: #241f12; }
+  .bad { border-left-color: var(--bad); background: #251417; }
+  .note strong { color: #eef6f3; }
+
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 20px; font-size: 11.5px; font-weight: 600; letter-spacing: .3px; }
+  .ok { background: #122c25; color: var(--accent); border: 1px solid #1f5748; }
+  .no { background: #2a161a; color: var(--bad); border: 1px solid #5c2a30; }
+  .mid { background: #2a2313; color: var(--warn); border: 1px solid #5c4c22; }
+
+  .flow {
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.55;
+    background: var(--code); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px; overflow-x: auto; color: #9fd3c3; white-space: pre;
+  }
+  .flow em { color: #e0b86a; font-style: normal; }
+  .flow b { color: #eef6f3; font-weight: 600; }
+
+  footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--border); color: #5f7085; font-size: 12.5px; }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    aside { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+    nav { columns: 2; }
+    main { padding: 28px 20px 80px; }
+    h1 { font-size: 27px; }
+  }
+  @media print {
+    aside { display: none; }
+    .layout { grid-template-columns: 1fr; }
+    body { background: #fff; color: #111; }
+    .code, .flow, .tablewrap { border-color: #ccc; }
+    .code pre { color: #111; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <aside>
+    <div class="brand">opencode<span>-server</span></div>
+    <div class="status"><span class="dot"></span> 127.0.0.1:28910</div>
+    <div class="lang"><a href="/doc/ar" lang="ar" dir="rtl">العربية</a></div>
+    <nav id="toc">
+      <a href="#what"><span class="num">01</span> What this server is</a>
+      <a href="#basics"><span class="num">02</span> Connection basics</a>
+      <a href="#puter"><span class="num">03</span> Puter</a>
+      <a href="#claude"><span class="num">04</span> Claude Code</a>
+      <a href="#agents"><span class="num">05</span> Other agents</a>
+      <a href="#web"><span class="num">06</span> Websites &amp; browsers</a>
+      <a href="#ports"><span class="num">07</span> Ports &amp; background</a>
+      <a href="#models"><span class="num">08</span> Adding models</a>
+      <a href="#trouble"><span class="num">09</span> Troubleshooting</a>
+      <a href="#files"><span class="num">10</span> File map</a>
+    </nav>
+  </aside>
+
+  <main>
+    <header class="hero">
+      <div class="kicker">Integration guide</div>
+      <h1>Use free OpenCode Cloud models with Puter, Claude Code and any agent</h1>
+      <p class="lede">
+        A local OpenAI- and Anthropic-compatible gateway on <code>http://127.0.0.1:28910/v1</code>
+        that defaults to <strong>free OpenCode Cloud models</strong> (no key, no AgentRouter needed)
+        and also fronts AgentRouter or any provider you add — no opencode install needed for clients.
+        This page explains how each kind of client connects, and what breaks without it.
+      </p>
+      <p class="lede" style="margin-top:14px">
+        <span class="pill ok">live</span>
+        <span class="pill ok">free models default</span>
+        <span class="pill ok">Anthropic API</span>
+        <span class="pill mid">streaming</span>
+        <span class="pill no">no embeddings</span>
+      </p>
+    </header>
+
+    <!-- 1 -->
+    <section id="what">
+      <h2><span class="idx">01</span>What this server is</h2>
+      <p>A small Node.js process that pretends to be an OpenAI API (and an Anthropic Messages API)
+      and forwards requests to real providers. It defaults to <strong>OpenCode Cloud's free models</strong>
+      — no API key or AgentRouter account required — and can also route to <strong>AgentRouter</strong>
+      or any provider you add, injecting keys and the client identity/gate shape upstreams demand.</p>
+
+      <div class="note">
+        <strong>This page is part of the server.</strong> It is served at
+        <code>http://127.0.0.1:28910/doc</code> (Arabic version: <a href="/doc/ar"><code>/doc/ar</code></a>) — the file on disk is <code>integrations.html</code>
+        (Arabic: <code>integrations-ar.html</code>), and edits appear on the next reload of the browser tab.
+      </div>
+
+      <div class="flow">Client (Puter / Cline / SDK / Claude Code / curl)
+        │  <em>OpenAI or Anthropic format</em>
+        ▼
+<b>http://127.0.0.1:28910/v1</b>      ← this server
+        │  <em>provider format + key/gate identity + accepted User-Agent</em>
+        ▼
+opencode.ai/inference (free, gated — via Bun fetch helper)
+agentrouter.org/v1    (optional — key from .env)</div>
+
+      <h3>Free OpenCode Cloud models (default)</h3>
+      <p><code>providers.json</code> sets <code>"defaultProvider": "opencode"</code> and
+      <code>"aliasTarget": "opencode/deepseek-v4.1-flash-free"</code>. The static free catalog has
+      10 models — <code>deepseek-v4.1-flash-free</code>, <code>mimo-v2.6-flash-free</code>,
+      <code>iceman-free</code>, <code>nemotron-3.5-super-vl-free</code>, <code>jev-1.13-free</code>,
+      <code>nemotron-3.5-lightning-free</code>, <code>hy4-flash-free</code>,
+      <code>subq-savant-1.4-free</code>, <code>muse-ember-1.1-free</code>,
+      <code>flint-v1.1-free</code> — listed in <code>/v1/models</code> as both
+      <code>opencode/…</code> and bare names.</p>
+      <ul>
+        <li><strong>OpenCode gate transport</strong> — the free endpoint only accepts requests shaped
+        like the real OpenCode CLI: OpenCode headers, timestamp-prefixed <code>ses_…</code> session ids,
+        an <code>&lt;env&gt;</code> block in the system message, a genuine captured OpenCode tool
+        definition (stored in <code>opencode-gate.json</code>), <code>stream: true</code>, and Bun's
+        fetch/TLS fingerprint. The server adds all of it for providers marked
+        <code>"gate": "opencode"</code>.</li>
+        <li><strong>Bun fetch helper</strong> — Node's fetch is rejected, so the gateway spawns
+        <code>bun-fetch-helper.mjs</code> under a Bun runtime at startup (warmed before the first
+        request) and tunnels requests through it. Lookup order: <code>OPENCODE_BUN_BIN</code>/<code>BUN_BIN</code> override,
+        the bundled standalone <code>bun.exe</code> right next to <code>server.mjs</code> (used by
+        default — nothing outside this folder needed), standalone <code>~/.bun/bin/bun.exe</code>,
+        <code>~/.opencode/bin/opencode.exe</code>, the Bun embedded in npm's <code>@opencode/cli</code>
+        <code>opencode.exe</code> (<code>BUN_BE_BUN=1</code>), then <code>bun.exe</code>/<code>opencode.exe</code>
+        on PATH. Running the gateway itself under Bun (<code>bun.exe server.mjs</code>) uses native Bun
+        fetch and no helper. Clients never need opencode installed.</li>
+        <li><strong>Proxy egress</strong> — <code>--proxy</code> (or <code>OPENCODE_PROXY</code> in the
+        environment / <code>.env</code>) routes every upstream request — gate, catalogs and other
+        providers — through an HTTP/HTTPS proxy via the Bun fetch helper. If the proxy fails, requests
+        fail with <code>502</code>; nothing falls back to direct. Credentials are never logged.</li>
+        <li><strong>Injected tool filtering</strong> — the genuine gate tool is removed from responses;
+        if a client defines its own <code>execute</code>/<code>read</code> tool, it is aliased upstream
+        and its name mapped back.</li>
+        <li><strong>Cooldown</strong> — upstream 429/503 with <code>Retry-After</code> starts a local
+        circuit breaker; <code>/health</code> and <code>/v1/providers</code> report
+        <code>cooldownUntil</code> / <code>cooldownRemainingSec</code>.</li>
+      </ul>
+
+      <h3>What a plain base-URL swap cannot do</h3>
+      <ol>
+        <li><strong>Key injection</strong> — clients send a dummy key; real keys never leave <code>.env</code>
+            (free models need no key at all — <code>apiKey: "public"</code>).</li>
+        <li><strong>Client fingerprinting / gate shape</strong> — AgentRouter answers
+            <code>401 unauthorized client detected</code> unless the request carries
+            <code>claude-cli/…</code> or <code>opencode/…</code>; OpenCode's free endpoint additionally
+            demands its CLI headers, session id, <code>&lt;env&gt;</code> block, genuine tool, streaming
+            and Bun fetch. The gateway handles both.</li>
+        <li><strong>Model routing</strong> — one endpoint, many providers, with <code>provider/model</code>
+            syntax, aliases, failover, and cooldown.</li>
+      </ol>
+
+      <h3>Protocol support today</h3>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>API</th><th>Status</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td><code>GET /v1/models</code></td><td><span class="pill ok">yes</span></td><td>merged catalog from all providers</td></tr>
+            <tr><td><code>POST /v1/chat/completions</code></td><td><span class="pill ok">yes</span></td><td>streaming + non-streaming (gated non-stream replies aggregated locally)</td></tr>
+            <tr><td><code>GET /v1/providers</code></td><td><span class="pill ok">yes</span></td><td>active proxy + configured providers with <code>gate</code>/<code>anthropic</code>/cooldown info, never keys</td></tr>
+            <tr><td><code>POST /admin/reload</code></td><td><span class="pill ok">yes</span></td><td>reload config without restart</td></tr>
+            <tr><td><code>GET /health</code></td><td><span class="pill ok">yes</span></td><td>port, active proxy, providers, key status, gate mode, cooldown windows</td></tr>
+            <tr><td><code>POST /v1/messages</code> (Anthropic)</td><td><span class="pill ok">yes</span></td><td>native or translated + gated per provider, streaming both ways</td></tr>
+            <tr><td><code>POST /v1/messages/count_tokens</code></td><td><span class="pill ok">yes</span></td><td>local estimate — the upstream has no such endpoint</td></tr>
+            <tr><td><code>GET /doc</code></td><td><span class="pill ok">yes</span></td><td>this page (English), served by the server itself</td></tr>
+            <tr><td><code>GET /doc/ar</code></td><td><span class="pill ok">yes</span></td><td>this page in Arabic (RTL), served from <code>integrations-ar.html</code></td></tr>
+            <tr><td><code>POST /v1/embeddings</code></td><td><span class="pill no">no</span></td><td>not proxied</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 2 -->
+    <section id="basics">
+      <h2><span class="idx">02</span>Connection basics</h2>
+      <p>Every OpenAI-style client needs three values:</p>
+      <div class="code"><div class="bar"><span>client config</span><button class="copy">copy</button></div><pre>base_url = http://127.0.0.1:28910/v1
+api_key  = anything                    # ignored for free models; real keys come from .env
+model    = deepseek-v4.1-flash-free    # or opencode/deepseek-v4.1-flash-free</pre></div>
+
+      <h3>Model name forms</h3>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Form</th><th>Example</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>bare</td><td><code>deepseek-v4.1-flash-free</code></td><td>default provider (<code>opencode</code>) first, then whoever lists it</td></tr>
+            <tr><td>bare</td><td><code>deepseek-v4.1-flash</code></td><td>not in the free catalog → served by <code>agentrouter</code> (needs key)</td></tr>
+            <tr><td>provider-prefixed</td><td><code>opencode/deepseek-v4.1-flash-free</code></td><td>force a provider, with failover</td></tr>
+            <tr><td>provider-prefixed</td><td><code>agentrouter/deepseek-v4.1-flash</code></td><td>force AgentRouter</td></tr>
+            <tr><td>colon form</td><td><code>agentrouter:deepseek-v4.1-flash</code></td><td>same as above</td></tr>
+            <tr><td>OpenAI alias</td><td><code>gpt-4o</code>, <code>gpt-4.1</code>, <code>gpt-5</code>, <code>o3-mini</code></td><td>mapped to <code>aliasTarget</code> (<code>opencode/deepseek-v4.1-flash-free</code>)</td></tr>
+            <tr><td><code>claude-*</code></td><td><code>claude-sonnet-4-5</code></td><td>mapped to <code>aliasTarget</code></td></tr>
+            <tr><td>unknown</td><td><code>my-model</code></td><td>sent to the default provider unchanged</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="code"><div class="bar"><span>powershell · quick check</span><button class="copy">copy</button></div><pre>Invoke-RestMethod http://127.0.0.1:28910/health | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:28910/v1/models | % { $_.data.id }
+
+$body = '{"model":"deepseek-v4.1-flash-free","messages":[{"role":"user","content":"Say OK"}]}'
+Invoke-RestMethod http://127.0.0.1:28910/v1/chat/completions -Method Post -ContentType 'application/json' -Body $body</pre></div>
+    </section>
+
+    <!-- 3 -->
+    <section id="puter">
+      <h2><span class="idx">03</span>Puter</h2>
+      <p>Your Puter agent already has an OpenAI-compatible provider named <code>opencode</code>, but it
+      used to point at <code>scripts/opencode-bridge.mjs</code> on port <strong>28900</strong> — and that bridge
+      spawns <code>opencode serve --service</code>, the exact dependency to remove. The active install is
+      <code>F:\puter agent for windows</code> (<code>F:\puter-agent</code> is an older copy).</p>
+
+      <h3>Point Puter at this server</h3>
+      <p>Edit <code>F:\puter agent for windows\.env</code>:</p>
+      <div class="code"><div class="bar"><span>F:\puter agent for windows\.env</span><button class="copy">copy</button></div><pre># was: http://127.0.0.1:28900/v1   (bridge → requires opencode)
+OPENCODE_BASE_URL=http://127.0.0.1:28910/v1
+
+# the server ignores this value; any non-empty string works
+OPENCODE_API_KEY=local
+
+# make sure the agent uses that provider
+AGENT_PROVIDER=opencode</pre></div>
+
+      <div class="note">
+        <strong>Duplicates.</strong> Puter's <code>.env</code> loader is first-occurrence-wins: if
+        <code>OPENCODE_BASE_URL</code> appears twice, the <strong>first</strong> line is used. Keep one
+        active line pointing at <code>http://127.0.0.1:28910/v1</code> and comment out any duplicates
+        (a later <code>28911</code>/<code>28900</code> line silently does nothing).
+      </div>
+
+      <p>Use <code>subq-savant-1.4-free</code>, <code>deepseek-v4.1-flash-free</code> or any other free
+      model as the model name. In the Puter UI pick a model this server actually serves: a stale name such
+      as <code>subq-savant-latest</code> fails upstream with <code>Model is unavailable</code>.</p>
+
+      <h3>Stop the old bridge</h3>
+      <div class="code"><div class="bar"><span>powershell</span><button class="copy">copy</button></div><pre>Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
+  Where-Object { $_.CommandLine -like '*opencode-bridge.mjs*' } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force }</pre></div>
+
+      <div class="note">
+        <strong>Nothing else changes.</strong> The bridge only implemented <code>/v1/models</code> and
+        <code>/v1/chat/completions</code>. This server implements both, and streams properly —
+        the bridge faked streaming by sending one chunk after the full answer.
+      </div>
+
+      <h3>Puter's hosted web app</h3>
+      <p>The hosted app is public https, so it cannot call <code>http://127.0.0.1</code> from your
+      browser (mixed content). Only a local instance served on <code>http://localhost:…</code> can.
+      For the desktop agent, the config above is all you need.</p>
+    </section>
+
+    <!-- 4 -->
+    <section id="claude">
+      <h2><span class="idx">04</span>Claude Code</h2>
+
+      <div class="note">
+        <strong>Working now.</strong> The server exposes the Anthropic Messages API, so Claude Code talks
+        to it directly. Verified on this machine: <code>claude -p "Reply with exactly: PONG"</code>
+        returned <code>PONG</code> with exit code <code>0</code>, streamed through <code>/v1/messages</code>.
+      </div>
+
+      <p>Claude Code does not speak OpenAI. It speaks the Anthropic Messages API:</p>
+      <div class="code"><div class="bar"><span>anthropic protocol</span><button class="copy">copy</button></div><pre>POST /v1/messages
+x-api-key: &lt;key&gt;
+anthropic-version: 2023-06-01</pre></div>
+
+      <h3>Measured upstream behaviour</h3>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Upstream</th><th><code>POST /v1/messages</code></th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><td><code>https://agentrouter.org/v1</code></td><td><span class="pill ok">200 OK</span></td><td>returns real Anthropic content blocks and SSE (optional provider)</td></tr>
+            <tr><td><code>https://opencode.ai/inference/v1</code></td><td><span class="pill no">401</span></td><td>no Anthropic API — OpenAI only, but reached through translation + the gate transport (default)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>AgentRouter speaks Anthropic natively. The free OpenCode provider only speaks OpenAI, so it is
+      <strong>translated</strong> and <strong>gated</strong> (Bun fetch helper + OpenCode CLI-shaped request,
+      see section 1) — which makes Claude Code work with the free models by default. Routing is by model
+      name: <code>opencode/…</code> / default free models are translated + gated, while
+      <code>agentrouter/…</code> is passed straight through if you request it.</p>
+
+      <h3>How the server handles it</h3>
+      <ul>
+        <li><strong><code>/v1/messages</code></strong> — native providers are proxied with SSE passed through chunk by chunk; translated providers are converted to <code>/chat/completions</code> and the reply/SSE is rebuilt as Anthropic blocks and events.</li>
+        <li><strong><code>/v1/messages/count_tokens</code></strong> — answered locally as <code>chars&nbsp;/&nbsp;4</code>, because the upstreams return 404 for it.</li>
+        <li><strong><code>claude-*</code> aliasing</strong> — <code>claude-sonnet-4-5-20250929</code> and similar map to <code>aliasTarget</code> (<code>opencode/deepseek-v4.1-flash-free</code>), so Claude Code's background calls do not 404.</li>
+        <li><strong>Header translation</strong> — the client's key is replaced with the provider key; <code>anthropic-version</code> and <code>anthropic-beta</code> are forwarded to native providers.</li>
+        <li><strong>Tool use both ways</strong> — Anthropic <code>tools</code>, <code>tool_use</code> and <code>tool_result</code> are mapped to OpenAI tools/tool_calls and back. The injected gate tool never reaches the client; client tools named <code>execute</code>/<code>read</code> are aliased upstream and mapped back.</li>
+        <li><strong>Non-streaming clients</strong> — the gate only accepts upstream <code>stream: true</code>; non-stream Anthropic requests are aggregated locally from the stream.</li>
+        <li><strong>Failover + cooldown</strong> — a 429/402 on one provider retries another that serves the model; a 429/503 with <code>Retry-After</code> parks that provider locally and fails fast until the window expires.</li>
+        <li><strong>Empty-stream fallback</strong> — if a gateway answers a streaming request with an empty stream, the server re-issues the call without streaming and emits the text as one <code>text_delta</code>, so clients never wait on a blank answer.</li>
+      </ul>
+
+      <h3>Use it</h3>
+      <div class="code"><div class="bar"><span>powershell</span><button class="copy">copy</button></div><pre>$env:ANTHROPIC_BASE_URL   = "http://127.0.0.1:28910"
+$env:ANTHROPIC_AUTH_TOKEN = "local"
+$env:ANTHROPIC_MODEL      = "deepseek-v4.1-flash-free"
+
+claude -p "Reply with exactly: PONG" --model claude-sonnet-4-5
+
+# Force AgentRouter for one run (key in .env required):
+claude -p "Reply with exactly: PONG" --model agentrouter/deepseek-v4.1-flash</pre></div>
+
+      <h3>One-click launcher</h3>
+      <div class="code"><div class="bar"><span>powershell · claude-code.cmd</span><button class="copy">copy</button></div><pre>.\claude-code.cmd -p "Reply with exactly: PONG" --model claude-sonnet-4-5
+
+# or just open an interactive session routed through the server
+.\claude-code.cmd</pre></div>
+      <p>The launcher reads the live port from <code>runtime.json</code>, refuses to run if the server is
+      down, sets <code>ANTHROPIC_BASE_URL</code> / <code>ANTHROPIC_AUTH_TOKEN</code> /
+      <code>ANTHROPIC_MODEL</code>, then passes all arguments to <code>claude</code>.</p>
+
+      <h3>Or persist it</h3>
+      <div class="code"><div class="bar"><span>%USERPROFILE%\.claude\settings.json</span><button class="copy">copy</button></div><pre>{
+  "env": {
+    "ANTHROPIC_BASE_URL": "http://127.0.0.1:28910",
+    "ANTHROPIC_AUTH_TOKEN": "local",
+    "ANTHROPIC_MODEL": "deepseek-v4.1-flash-free"
+  }
+}</pre></div>
+
+      <div class="note warn">
+        <strong>Path difference:</strong> Claude Code appends <code>/v1/messages</code> itself, so
+        <code>ANTHROPIC_BASE_URL</code> is the host root — no <code>/v1</code> suffix. OpenAI clients are
+        the opposite and need the <code>/v1</code>.
+      </div>
+
+      <div class="note warn">
+        <strong>Model names are cosmetic here.</strong> <code>--model deepseek-v4.1-flash-free</code> works but
+        prints <code>[claude-code:unrecognized_model]</code>; <code>--model claude-sonnet-4-5</code>
+        avoids that and is silently routed to <code>opencode/deepseek-v4.1-flash-free</code>, but prints a
+        "model retired" notice. Either way the reply comes from the same upstream model and the exit
+        code is 0.
+      </div>
+    </section>
+
+    <!-- 5 -->
+    <section id="agents">
+      <h2><span class="idx">05</span>Other agents and tools</h2>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Tool</th><th>Fields to fill</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Cline / Roo Code</strong></td><td>Provider: OpenAI Compatible · Base URL: <code>http://127.0.0.1:28910/v1</code> · Key: <code>local</code> · Model: <code>deepseek-v4.1-flash-free</code></td></tr>
+            <tr><td><strong>Continue</strong></td><td><code>provider: "openai"</code>, <code>apiBase</code>: same URL, <code>apiKey: local</code></td></tr>
+            <tr><td><strong>Cursor</strong></td><td>OpenAI override → same base URL and key</td></tr>
+            <tr><td><strong>LibreChat / Open WebUI</strong></td><td>Custom endpoint, base URL as above</td></tr>
+            <tr><td><strong>LangChain / LlamaIndex</strong></td><td><code>base_url="http://127.0.0.1:28910/v1"</code></td></tr>
+            <tr><td><strong>Codex CLI</strong></td><td><code>OPENAI_BASE_URL</code> + <code>OPENAI_API_KEY=local</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Python</h3>
+      <div class="code"><div class="bar"><span>python · openai sdk</span><button class="copy">copy</button></div><pre>from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:28910/v1", api_key="local")
+print(client.chat.completions.create(
+    model="deepseek-v4.1-flash-free",
+    messages=[{"role": "user", "content": "Say OK"}],
+).choices[0].message.content)</pre></div>
+
+      <h3>Node.js</h3>
+      <div class="code"><div class="bar"><span>node · streaming</span><button class="copy">copy</button></div><pre>import OpenAI from "openai";
+
+const client = new OpenAI({ baseURL: "http://127.0.0.1:28910/v1", apiKey: "local" });
+const res = await client.chat.completions.create({
+  model: "deepseek-v4.1-flash-free",
+  messages: [{ role: "user", content: "Say OK" }],
+  stream: true,
+});
+for await (const part of res) process.stdout.write(part.choices[0]?.delta?.content ?? "");</pre></div>
+
+      <h3>curl</h3>
+      <div class="code"><div class="bar"><span>bash</span><button class="copy">copy</button></div><pre>curl http://127.0.0.1:28910/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer local" \
+  -d '{"model":"deepseek-v4.1-flash-free","messages":[{"role":"user","content":"Say OK"}]}'</pre></div>
+    </section>
+
+    <!-- 6 -->
+    <section id="web">
+      <h2><span class="idx">06</span>Websites and browser apps</h2>
+      <p>CORS is fully open on this server:</p>
+      <div class="code"><div class="bar"><span>response headers</span><button class="copy">copy</button></div><pre>Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: Authorization, Content-Type, …
+Access-Control-Allow-Methods: GET, POST, OPTIONS</pre></div>
+
+      <div class="code"><div class="bar"><span>javascript · browser</span><button class="copy">copy</button></div><pre>const r = await fetch("http://127.0.0.1:28910/v1/chat/completions", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Authorization: "Bearer local" },
+  body: JSON.stringify({
+    model: "deepseek-v4.1-flash-free",
+    messages: [{ role: "user", content: "hello" }],
+  }),
+});
+console.log(await r.json());</pre></div>
+
+      <h3>Limits you cannot code around</h3>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Situation</th><th>Works?</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><code>http://localhost:…</code> page → 127.0.0.1:28910</td><td><span class="pill ok">yes</span></td><td>no mixed content</td></tr>
+            <tr><td><code>https://some-site.com</code> → 127.0.0.1</td><td><span class="pill no">no</span></td><td>browser blocks http from https</td></tr>
+            <tr><td>Someone else's browser → your localhost</td><td><span class="pill no">no</span></td><td>127.0.0.1 is your machine only</td></tr>
+            <tr><td>Phone on the same Wi-Fi</td><td><span class="pill no">no</span></td><td>server binds 127.0.0.1, not 0.0.0.0</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="code"><div class="bar"><span>powershell · public tunnel</span><button class="copy">copy</button></div><pre>cloudflared tunnel --url http://127.0.0.1:28910</pre></div>
+      <div class="note bad">
+        <strong>Before you tunnel:</strong> the URL is publicly reachable. Add a real token check to the
+        server first, or anyone with the link can spend your AgentRouter credit.
+      </div>
+    </section>
+
+    <!-- 7 -->
+    <section id="ports">
+      <h2><span class="idx">07</span>Ports and background running</h2>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Action</th><th>Command</th></tr></thead>
+          <tbody>
+            <tr><td>start hidden</td><td><code>wscript start-hidden.vbs</code></td></tr>
+            <tr><td>start hidden on a chosen port</td><td><code>wscript start-hidden.vbs 3000</code></td></tr>
+            <tr><td>start in a console</td><td><code>start-server.cmd</code> / <code>start-server.cmd 3000</code></td></tr>
+            <tr><td>start through a proxy</td><td><code>start-server.cmd --proxy http://1.2.3.4:8080</code> or <code>start-server.cmd 3000 --proxy user:pass@1.2.3.4:8080</code></td></tr>
+            <tr><td>start hidden through a proxy</td><td><code>wscript start-hidden.vbs --proxy http://1.2.3.4:8080</code></td></tr>
+            <tr><td>reload config</td><td><code>reload.cmd</code></td></tr>
+            <tr><td>restart cleanly (stop old copies, start hidden)</td><td><code>restart.cmd</code></td></tr>
+            <tr><td>auto-start at login</td><td><code>shell:startup\opencode-server.lnk</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>Port precedence: CLI argument → <code>OPENCODE_SERVER_PORT</code> in <code>.env</code> → <code>28910</code>.
+      If the port is busy the server walks upward (28911, 28912, … up to 20 tries,
+      <code>OPENCODE_SERVER_PORT_TRIES</code>) and records the live value along with the active proxy
+      (sanitized, never credentials) in <code>runtime.json</code>:</p>
+
+      <div class="code"><div class="bar"><span>runtime.json</span><button class="copy">copy</button></div><pre>{ "host": "127.0.0.1", "port": 28911, "pid": 14948, "preferredPort": 28910, "proxy": null }</pre></div>
+
+      <p><code>GET /health</code> reports the live port, <code>reload.cmd</code> reads it from
+      <code>runtime.json</code>, and <code>start-hidden.vbs</code> refuses to start a second copy. The Bun fetch helper
+      (free OpenCode models + proxied upstreams) is started and warmed at boot; it exits with the server.
+      <code>restart.cmd</code> stops every running copy (Node or Bun), starts one hidden instance on the
+      preferred port and prints its URL.</p>
+
+      <h3>Upstream proxy</h3>
+      <div class="code"><div class="bar"><span>powershell · start with a proxy</span><button class="copy">copy</button></div><pre>start-server.cmd --proxy http://1.2.3.4:8080
+start-server.cmd 3000 --proxy user:pass@1.2.3.4:8080
+wscript start-hidden.vbs --proxy http://1.2.3.4:8080
+node server.mjs --proxy=1.2.3.4:8080</pre></div>
+      <ul>
+        <li><code>--proxy &lt;url&gt;</code> / <code>--proxy=&lt;url&gt;</code> accepts an <code>http://</code>
+        or <code>https://</code> proxy; a scheme-less <code>IP:PORT</code> becomes <code>http://IP:PORT</code>.
+        Credentials in the URL (<code>user:pass@host:port</code>) are supported.</li>
+        <li>Precedence: CLI <code>--proxy</code> → <code>OPENCODE_PROXY</code> in the environment or
+        <code>.env</code> → direct. <code>--proxy direct</code> (also <code>off</code>/<code>none</code>)
+        forces direct and ignores <code>OPENCODE_PROXY</code>.</li>
+        <li>All upstream traffic uses the proxy: the OpenCode gate via the Bun fetch helper,
+        AgentRouter and other OpenAI providers, native Anthropic <code>/v1/messages</code>, and model
+        catalog fetches. If the proxy is unreachable, requests fail with <code>502</code>; they never fall
+        back to direct. Clients still connect only to <code>127.0.0.1:28910</code>.</li>
+        <li>Startup logs, <code>runtime.json</code>, <code>GET /health</code>, and
+        <code>GET /v1/providers</code> show only the sanitized <code>protocol://host:port</code> plus
+        <code>auth: true/false</code> — credentials are never logged.</li>
+        <li>Restart the server to change the proxy (<code>reload.cmd</code> only reloads providers and keys).
+        OpenCode's free quota is counted per egress IP, so a proxy with a different exit IP switches to
+        that IP's free bucket.</li>
+      </ul>
+      <p><code>GET /health</code> example:</p>
+      <div class="code"><div class="bar"><span>health · proxy</span><button class="copy">copy</button></div><pre>"proxy": { "enabled": true, "url": "http://1.2.3.4:8080", "auth": false }</pre></div>
+    </section>
+
+    <!-- 8 -->
+    <section id="models">
+      <h2><span class="idx">08</span>Adding models and providers</h2>
+      <p>Three steps, no code change (skip step 1 for keyless providers):</p>
+      <ol>
+        <li>Key in <code>.env</code>: <code>MYPROVIDER_API_KEY=sk-…</code></li>
+        <li>Provider block in <code>providers.json</code> (add <code>"anthropic": "translate"</code> for OpenAI-only providers):</li>
+      </ol>
+      <div class="code"><div class="bar"><span>providers.json · custom provider</span><button class="copy">copy</button></div><pre>"myprovider": {
+  "name": "My Provider",
+  "baseURL": "https://api.example.com/v1",
+  "apiKeyEnv": "MYPROVIDER_API_KEY",
+  "userAgent": "claude-cli/2.0.14 (external, cli)",
+  "anthropic": "translate",
+  "models": ["model-a", "model-b"],
+  "exposeAll": true
+}</pre></div>
+      <p>The built-in free provider (the default) looks like this:</p>
+      <div class="code"><div class="bar"><span>providers.json · free default</span><button class="copy">copy</button></div><pre>"opencode": {
+  "name": "OpenCode Cloud (free, no key)",
+  "baseURL": "https://opencode.ai/inference",
+  "modelsPath": "/v1/models",
+  "chatPath": "/openai/v1/chat/completions",
+  "apiKey": "public",
+  "userAgent": "opencode/latest/2.2.3/cli",
+  "gate": "opencode",
+  "headers": { "x-opencode-client": "cli" },
+  "anthropic": "translate",
+  "exposeAll": false,
+  "models": ["deepseek-v4.1-flash-free", "mimo-v2.6-flash-free", "…"]
+}</pre></div>
+      <ol start="3"><li>Run <code>reload.cmd</code></li></ol>
+
+      <p>Models appear immediately as <code>myprovider/model-a</code>, and as bare <code>model-a</code>
+      when the name is unique across providers (or is served by the default provider).</p>
+
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>baseURL</code></td><td>OpenAI-style base URL</td></tr>
+            <tr><td><code>apiKeyEnv</code></td><td>variable name in <code>.env</code> (or use <code>apiKey</code>)</td></tr>
+            <tr><td><code>modelsPath</code> / <code>chatPath</code></td><td>override paths; default <code>/models</code>, <code>/chat/completions</code></td></tr>
+            <tr><td><code>userAgent</code></td><td>sent upstream; some gateways whitelist clients</td></tr>
+            <tr><td><code>headers</code></td><td>extra static headers</td></tr>
+            <tr><td><code>models</code></td><td>curated list, kept even if the upstream catalog is incomplete</td></tr>
+            <tr><td><code>exposeAll</code></td><td><code>true</code> merges the upstream catalog; <code>false</code> exposes only <code>models</code></td></tr>
+            <tr><td><code>anthropic</code></td><td><code>native</code> — provider speaks <code>/v1/messages</code> · <code>translate</code> — convert to <code>/chat/completions</code> (Claude Code support for any provider)</td></tr>
+            <tr><td><code>gate</code></td><td><code>"opencode"</code> enables the free-tier gate transport: Bun fetch helper, CLI headers/session, <code>&lt;env&gt;</code> block, genuine tool, upstream streaming</td></tr>
+            <tr><td><code>gateProject</code></td><td>project header for the gate; defaults to the id in <code>opencode-gate.json</code></td></tr>
+            <tr><td><code>gateEnv</code></td><td>custom <code>&lt;env&gt;…&lt;/env&gt;</code> system block; defaults to the local Windows block</td></tr>
+            <tr><td><code>enabled</code></td><td><code>false</code> keeps it configured but off</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Optional Bun helper override in <code>.env</code> or the environment:
+      <code>OPENCODE_BUN_BIN</code> / <code>BUN_BIN</code> pointing at a standalone <code>bun.exe</code>
+      or at a compatible executable carrying Bun (run with <code>BUN_BE_BUN=1</code>). Not needed
+      normally: the bundled <code>bun.exe</code> in the server folder is used automatically.</p>
+    </section>
+
+    <!-- 9 -->
+    <section id="trouble">
+      <h2><span class="idx">09</span>Troubleshooting</h2>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr><td><code>401 unauthorized client detected</code></td><td>reached AgentRouter without an accepted User-Agent</td><td>set <code>userAgent</code> to <code>claude-cli/2.0.14 (external, cli)</code></td></tr>
+            <tr><td><code>402 balance is empty</code></td><td>provider account has no credit</td><td>add credit, or use a free model</td></tr>
+            <tr><td><code>429</code> + <code>Retry-After</code></td><td>upstream quota window exhausted (free-tier 429s also start the local cooldown)</td><td>wait for the cooldown, switch model/provider, or check <code>cooldownRemainingSec</code> in <code>/health</code></td></tr>
+            <tr><td><code>429 … cooling down … (server-side circuit breaker, upstream was not called)</code></td><td>a previous 429/503 started the cooldown</td><td>wait <code>retry_after_seconds</code>; no upstream call is made until it expires</td></tr>
+            <tr><td><code>No Bun runtime found for the OpenCode gate transport</code></td><td>gateway runs under Node and no Bun was found</td><td>put the standalone <code>bun.exe</code> back next to <code>server.mjs</code>, or set <code>OPENCODE_BUN_BIN</code> / <code>BUN_BIN</code> (executables with embedded Bun are run with <code>BUN_BE_BUN=1</code>)</td></tr>
+            <tr><td><code>bun fetch helper exited</code> in <code>server.log</code></td><td>helper process died or was killed</td><td>next gated request restarts it automatically; check <code>server.err.log</code> if it repeats</td></tr>
+            <tr><td><code>/v1/messages</code> returns 404</td><td>server running an older build without the Anthropic route</td><td>restart the server, then check <code>POST /v1/messages</code> in <code>server.log</code></td></tr>
+            <tr><td><code>[claude-code:unrecognized_model]</code></td><td>Claude Code only knows <code>claude-*</code> names</td><td>cosmetic — the request still completes; use <code>--model claude-sonnet-4-5</code> to silence it</td></tr>
+            <tr><td><code>/doc/ar</code> returns 404</td><td>old server build or <code>integrations-ar.html</code> is missing</td><td>restart the server and keep <code>integrations-ar.html</code> next to <code>server.mjs</code></td></tr>
+            <tr><td>free models fail while AgentRouter works</td><td>Bun helper missing or free-tier cooldown active</td><td>check <code>server.log</code> for the helper ready line and <code>/health</code> <code>cooldownRemainingSec</code></td></tr>
+            <tr><td><code>502</code> + <code>ECONNREFUSED</code> / proxy connect error when a proxy is set</td><td>proxy unreachable, wrong URL or bad credentials</td><td>verify <code>proxy.url</code> in <code>/health</code> and test the proxy; requests never fall back to direct</td></tr>
+            <tr><td>server exits at startup with <code>unsupported proxy protocol</code></td><td><code>--proxy</code> / <code>OPENCODE_PROXY</code> is not <code>http://</code> or <code>https://</code></td><td>use an HTTP/HTTPS proxy URL (scheme optional for <code>IP:PORT</code>); check <code>server.err.log</code> when launched hidden</td></tr>
+            <tr><td><code>404</code> / <code>503 no available channel</code></td><td>provider does not serve that model on your plan</td><td>pick another model</td></tr>
+            <tr><td><code>502 All providers failed</code></td><td>every provider rejected the request</td><td>check <code>server.log</code> for the upstream message</td></tr>
+            <tr><td>connection refused</td><td>server not running</td><td><code>wscript start-hidden.vbs</code></td></tr>
+            <tr><td>client cannot list models</td><td>base URL missing the <code>/v1</code> suffix</td><td>use <code>http://127.0.0.1:28910/v1</code></td></tr>
+            <tr><td>streaming arrives all at once</td><td>upstream ignored <code>stream</code>, or client didn't set it</td><td>check the <code>stream</code> line in <code>server.log</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Logs: <code>server.log</code> (every request: a <code>-&gt;</code> line with model, route, stream,
+      message/tool counts, then a <code>&lt;-</code> line with <code>first-token</code>, <code>total</code> and
+      streamed <code>frames</code>, plus helper/cooldown lines) and <code>server.err.log</code> (crashes).</p>
+    </section>
+
+    <!-- 10 -->
+    <section id="files">
+      <h2><span class="idx">10</span>File map</h2>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>File</th><th>Role</th></tr></thead>
+          <tbody>
+            <tr><td><code>server.mjs</code></td><td>the gateway itself (routing, gate transport, translation, cooldown)</td></tr>
+            <tr><td><code>bun.exe</code></td><td>bundled standalone Bun runtime (1.4.4) used to run the gate fetch helper — no install, temp files or external folders needed</td></tr>
+            <tr><td><code>bun-fetch-helper.mjs</code></td><td>local Bun HTTP→fetch helper used for the OpenCode gate and all proxied upstream requests</td></tr>
+            <tr><td><code>opencode-gate.json</code></td><td>captured genuine OpenCode tool definitions + project id for the gate</td></tr>
+            <tr><td><code>providers.json</code></td><td>provider + model configuration (free OpenCode default + AgentRouter)</td></tr>
+            <tr><td><code>.env</code> / <code>.env.example</code></td><td>API keys and optional overrides (never share <code>.env</code>)</td></tr>
+            <tr><td><code>runtime.json</code></td><td>live port/pid written at startup</td></tr>
+            <tr><td><code>server.log</code> / <code>server.err.log</code></td><td>request log / crash log</td></tr>
+            <tr><td><code>start-hidden.vbs</code></td><td>background launcher used by the startup shortcut; forwards port / <code>--proxy</code> args</td></tr>
+            <tr><td><code>start-server.cmd</code></td><td>foreground launcher, optional port and <code>--proxy</code> arguments</td></tr>
+            <tr><td><code>reload.cmd</code></td><td>reload config without restart</td></tr>
+            <tr><td><code>restart.cmd</code></td><td>stop every running copy and start one hidden instance on the preferred port</td></tr>
+            <tr><td><code>claude-code.cmd</code> / <code>claude-code.ps1</code></td><td>launch Claude Code against this server</td></tr>
+            <tr><td><code>README.md</code> / <code>INTEGRATIONS.md</code></td><td>reference docs</td></tr>
+            <tr><td><code>integrations.html</code></td><td>this page (English, served at <code>/doc</code>)</td></tr>
+            <tr><td><code>integrations-ar.html</code></td><td>Arabic version of this page (RTL, served at <code>/doc/ar</code>)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>
+      Generated for the local opencode-server install · free OpenCode Cloud default + optional AgentRouter · 2026
+    </footer>
+  </main>
+</div>
+
+<script>
+  // copy buttons
+  document.querySelectorAll('.copy').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const code = btn.closest('.code').querySelector('pre').innerText;
+      try {
+        await navigator.clipboard.writeText(code);
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = code;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      btn.textContent = 'copied';
+      btn.classList.add('done');
+      setTimeout(() => { btn.textContent = 'copy'; btn.classList.remove('done'); }, 1400);
+    });
+  });
+
+  // highlight active section
+  const links = [...document.querySelectorAll('#toc a')];
+  const sections = links.map((a) => document.querySelector(a.getAttribute('href')));
+  const setActive = (id) => links.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + id));
+  const io = new IntersectionObserver((entries) => {
+    const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+    if (visible) setActive(visible.target.id);
+  }, { rootMargin: '-15% 0px -70% 0px', threshold: 0 });
+  sections.forEach((s) => s && io.observe(s));
+</script>
+</body>
+</html>

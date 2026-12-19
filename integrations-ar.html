@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>opencode-server — دليل التكامل</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-soft: #131a23;
+    --panel: #161e28;
+    --border: #253141;
+    --text: #d7e0ea;
+    --muted: #8b9bb0;
+    --accent: #4dd4ac;
+    --accent-dim: #2b8f74;
+    --warn: #f0b849;
+    --bad: #ef6b73;
+    --code: #0a0f15;
+    --mono: "Cascadia Mono", "Consolas", "SF Mono", "Menlo", monospace;
+    --sans: "Segoe UI", Tahoma, "Noto Sans Arabic", "Dubai", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 15.5px;
+    line-height: 1.8;
+  }
+  .layout { display: grid; grid-template-columns: 270px 1fr; min-height: 100vh; }
+
+  /* ---------- sidebar ---------- */
+  aside {
+    position: sticky; top: 0; align-self: start;
+    height: 100vh; overflow-y: auto;
+    background: var(--bg-soft);
+    border-left: 1px solid var(--border);
+    padding: 22px 18px 40px;
+  }
+  .brand { font-weight: 700; font-size: 16px; letter-spacing: .2px; }
+  .brand span { color: var(--accent); }
+  .status {
+    display: inline-flex; align-items: center; gap: 7px;
+    margin: 10px 0 12px; padding: 4px 10px;
+    font-size: 12px; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 20px;
+    background: #0f151c;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .lang { margin: 0 0 16px; }
+  .lang a {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px;
+    border: 1px solid var(--border); border-radius: 20px; background: #0f151c;
+    color: var(--muted); font-size: 12.5px; text-decoration: none;
+  }
+  .lang a:hover { color: var(--accent); border-color: var(--accent-dim); text-decoration: none; }
+  nav a {
+    display: block; padding: 7px 10px; margin: 2px 0;
+    color: var(--muted); text-decoration: none;
+    border-right: 2px solid transparent; border-radius: 6px 0 0 6px;
+    font-size: 13.5px;
+  }
+  nav a:hover { color: var(--text); background: #18212c; }
+  nav a.active { color: var(--accent); border-right-color: var(--accent); background: #16202a; }
+  nav .num { display: inline-block; width: 24px; color: #55657a; font-variant-numeric: tabular-nums; direction: ltr; }
+  nav a.active .num { color: var(--accent-dim); }
+
+  /* ---------- main ---------- */
+  main { padding: 48px 56px 120px; max-width: 1020px; }
+  header.hero { margin-bottom: 46px; }
+  .kicker { font-size: 12px; color: var(--accent); font-weight: 600; letter-spacing: 0; }
+  h1 { font-size: 34px; line-height: 1.35; margin: 10px 0 12px; letter-spacing: 0; }
+  .lede { color: var(--muted); font-size: 16px; max-width: 72ch; }
+
+  section { margin: 54px 0 0; scroll-margin-top: 24px; }
+  h2 {
+    font-size: 22px; margin: 0 0 14px; padding-bottom: 9px;
+    border-bottom: 1px solid var(--border); letter-spacing: 0;
+  }
+  h2 .idx { color: var(--accent-dim); font-weight: 500; margin-left: 8px; }
+  h3 { font-size: 16.5px; margin: 28px 0 10px; color: #e8eef6; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 10px 0; padding-right: 22px; padding-left: 0; }
+  li { margin: 5px 0; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code {
+    font-family: var(--mono); font-size: 13px;
+    background: #1b2531; border: 1px solid var(--border);
+    padding: 1px 6px; border-radius: 5px; color: #bfe9dd;
+    direction: ltr; unicode-bidi: isolate;
+  }
+
+  /* ---------- code blocks ---------- */
+  .code {
+    position: relative; margin: 14px 0;
+    background: var(--code); border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden;
+  }
+  .code .bar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 7px 12px; background: #0f151c; border-bottom: 1px solid var(--border);
+    font-size: 12px; color: var(--muted); letter-spacing: 0; text-transform: none;
+  }
+  .code pre {
+    margin: 0; padding: 14px 16px; overflow-x: auto;
+    font-family: var(--mono); font-size: 13px; line-height: 1.65; color: #cfe3dc;
+    direction: ltr; text-align: left; unicode-bidi: plaintext;
+  }
+  .copy {
+    cursor: pointer; background: transparent; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 5px;
+    padding: 2px 9px; font-size: 11.5px; font-family: var(--sans);
+  }
+  .copy:hover { color: var(--accent); border-color: var(--accent-dim); }
+  .copy.done { color: var(--accent); border-color: var(--accent); }
+
+  /* ---------- tables ---------- */
+  .tablewrap { overflow-x: auto; margin: 16px 0; border: 1px solid var(--border); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: right; padding: 10px 13px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: #131b24; color: #a9bacd; font-weight: 600; font-size: 12.5px; letter-spacing: 0; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #121a23; }
+  td code { white-space: nowrap; }
+
+  /* ---------- callouts ---------- */
+  .note {
+    border-right: 3px solid var(--accent); background: #12211c;
+    padding: 12px 16px; margin: 16px 0; border-radius: 8px 0 0 8px;
+  }
+  .warn { border-right-color: var(--warn); background: #241f12; }
+  .bad { border-right-color: var(--bad); background: #251417; }
+  .note strong { color: #eef6f3; }
+
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 20px; font-size: 11.5px; font-weight: 600; letter-spacing: 0; }
+  .ok { background: #122c25; color: var(--accent); border: 1px solid #1f5748; }
+  .no { background: #2a161a; color: var(--bad); border: 1px solid #5c2a30; }
+  .mid { background: #2a2313; color: var(--warn); border: 1px solid #5c4c22; }
+
+  .flow {
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.55;
+    background: var(--code); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px; overflow-x: auto; color: #9fd3c3; white-space: pre;
+    direction: ltr; text-align: left;
+  }
+  .flow em { color: #e0b86a; font-style: normal; }
+  .flow b { color: #eef6f3; font-weight: 600; }
+
+  footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--border); color: #5f7085; font-size: 12.5px; }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    aside { position: static; height: auto; border-left: none; border-bottom: 1px solid var(--border); }
+    nav { columns: 2; }
+    main { padding: 28px 20px 80px; }
+    h1 { font-size: 27px; }
+  }
+  @media print {
+    aside { display: none; }
+    .layout { grid-template-columns: 1fr; }
+    body { background: #fff; color: #111; }
+    .code, .flow, .tablewrap { border-color: #ccc; }
+    .code pre { color: #111; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <aside>
+    <div class="brand"><bdi dir="ltr">opencode<span>-server</span></bdi></div>
+    <div class="status"><span class="dot"></span> <bdi dir="ltr">127.0.0.1:28910</bdi></div>
+    <div class="lang"><a href="/doc" lang="en" dir="ltr">English</a></div>
+    <nav id="toc">
+      <a href="#what"><span class="num">01</span> ما هذا الخادم</a>
+      <a href="#basics"><span class="num">02</span> أساسيات الاتصال</a>
+      <a href="#puter"><span class="num">03</span> Puter</a>
+      <a href="#claude"><span class="num">04</span> Claude Code</a>
+      <a href="#agents"><span class="num">05</span> الوكلاء والأدوات الأخرى</a>
+      <a href="#web"><span class="num">06</span> المواقع وتطبيقات المتصفح</a>
+      <a href="#ports"><span class="num">07</span> المنافذ والتشغيل في الخلفية</a>
+      <a href="#models"><span class="num">08</span> إضافة النماذج والمزوّدين</a>
+      <a href="#trouble"><span class="num">09</span> استكشاف الأخطاء وإصلاحها</a>
+      <a href="#files"><span class="num">10</span> خريطة الملفات</a>
+    </nav>
+  </aside>
+
+  <main>
+    <header class="hero">
+      <div class="kicker">دليل التكامل</div>
+      <h1>استخدم نماذج OpenCode Cloud المجانية مع Puter وClaude Code وأي وكيل</h1>
+      <p class="lede">
+        بوابة محلية متوافقة مع OpenAI وAnthropic على <code>http://127.0.0.1:28910/v1</code>
+        تعتمد افتراضيًا على <strong>نماذج OpenCode Cloud المجانية</strong> (بلا مفتاح وبلا حاجة إلى AgentRouter)
+        وتتيح أيضًا استخدام AgentRouter أو أي مزوّد تضيفه — دون الحاجة إلى تثبيت opencode لدى العملاء.
+        تشرح هذه الصفحة كيفية اتصال كل نوع من العملاء، وما الذي لن يعمل بدون هذه البوابة.
+      </p>
+      <p class="lede" style="margin-top:14px">
+        <span class="pill ok">يعمل</span>
+        <span class="pill ok">النماذج المجانية افتراضيًا</span>
+        <span class="pill ok">واجهة Anthropic</span>
+        <span class="pill mid">بثّ مباشر</span>
+        <span class="pill no">بلا embeddings</span>
+      </p>
+    </header>
+
+    <!-- 1 -->
+    <section id="what">
+      <h2><span class="idx">01</span>ما هذا الخادم</h2>
+      <p>عملية Node.js صغيرة تتنكّر في هيئة واجهة OpenAI API (وواجهة Anthropic Messages API)
+      وتعيد توجيه الطلبات إلى مزوّدين حقيقيين. تعتمد افتراضيًا على <strong>نماذج OpenCode Cloud المجانية</strong>
+      — بلا حاجة إلى مفتاح API أو حساب AgentRouter — ويمكنها أيضًا التوجيه إلى <strong>AgentRouter</strong>
+      أو أي مزوّد تضيفه، مع حقن المفاتيح وهوية العميل/شكل البوابة الذي يتطلبه upstream.</p>
+
+      <div class="note">
+        <strong>هذه الصفحة جزء من الخادم.</strong> تُقدَّم النسخة الإنجليزية على
+        <code>http://127.0.0.1:28910/doc</code> وهذه النسخة العربية على <a href="/doc/ar"><code>/doc/ar</code></a> —
+        الملفان على القرص هما <code>integrations.html</code> و<code>integrations-ar.html</code>،
+        وتظهر التعديلات عند إعادة تحميل تبويب المتصفح.
+      </div>
+
+      <div class="flow">Client (Puter / Cline / SDK / Claude Code / curl)
+        │  <em>OpenAI or Anthropic format</em>
+        ▼
+<b>http://127.0.0.1:28910/v1</b>      ← this server
+        │  <em>provider format + key/gate identity + accepted User-Agent</em>
+        ▼
+opencode.ai/inference (free, gated — via Bun fetch helper)
+agentrouter.org/v1    (optional — key from .env)</div>
+
+      <h3>نماذج OpenCode Cloud المجانية (الافتراضي)</h3>
+      <p>يضبط <code>providers.json</code> القيمتين <code>"defaultProvider": "opencode"</code> و
+      <code>"aliasTarget": "opencode/deepseek-v4.1-flash-free"</code>. يحتوي الكتالوج المجاني الثابت على
+      10 نماذج — <code>deepseek-v4.1-flash-free</code>، <code>mimo-v2.6-flash-free</code>،
+      <code>iceman-free</code>، <code>nemotron-3.5-super-vl-free</code>، <code>jev-1.13-free</code>،
+      <code>nemotron-3.5-lightning-free</code>، <code>hy4-flash-free</code>،
+      <code>subq-savant-1.4-free</code>، <code>muse-ember-1.1-free</code>،
+      <code>flint-v1.1-free</code> — تظهر في <code>/v1/models</code> بالصيغتين
+      <code>opencode/…</code> والأسماء المجرّدة.</p>
+      <ul>
+        <li><strong>نقل بوابة OpenCode</strong> — نقطة النهاية المجانية لا تقبل إلا الطلبات التي تشبه
+        OpenCode CLI الحقيقي: ترويسات OpenCode، ومعرّفات جلسة <code>ses_…</code> المسبوقة بطابع زمني،
+        وكتلة <code>&lt;env&gt;</code> في رسالة النظام، وتعريف أداة OpenCode حقيقي محفوظ
+        (في <code>opencode-gate.json</code>)، و<code>stream: true</code>، وبصمة fetch/TLS الخاصة بـ Bun.
+        يضيف الخادم كل ذلك للمزوّدين المعلَّمين بـ <code>"gate": "opencode"</code>.</li>
+        <li><strong>مساعد Bun fetch</strong> — يرفض upstream طلبات fetch القادمة من Node، لذا يشغّل الخادم
+        <code>bun-fetch-helper.mjs</code> عبر بيئة Bun عند بدء التشغيل (يُجهَّز قبل أول طلب)
+        ويمرّر الطلبات من خلاله.
+        ترتيب البحث: تجاوز <code>OPENCODE_BUN_BIN</code>/<code>BUN_BIN</code>، ثم <code>bun.exe</code>
+        المستقل المضمّن بجوار <code>server.mjs</code> مباشرةً (يُستخدم افتراضيًا — لا حاجة لأي شيء خارج هذا المجلد)،
+        ثم <code>~/.bun/bin/bun.exe</code>، ثم <code>~/.opencode/bin/opencode.exe</code>، ثم Bun المضمّن في
+        <code>opencode.exe</code> الخاص بحزمة npm ‏<code>@opencode/cli</code> (مع <code>BUN_BE_BUN=1</code>)،
+        ثم <code>bun.exe</code>/<code>opencode.exe</code> في PATH. تشغيل البوابة نفسها عبر Bun
+        (<code>bun.exe server.mjs</code>) يستخدم fetch الأصلي في Bun دون مساعد. لا يحتاج العملاء إلى
+        تثبيت opencode إطلاقًا.</li>
+        <li><strong>مخرج البروكسي (Proxy egress)</strong> — <code>--proxy</code> (أو <code>OPENCODE_PROXY</code>
+        في البيئة / <code>.env</code>) يوجّه كل طلب إلى upstream — البوابة والكتالوجات والمزوّدين الآخرين —
+        عبر بروكسي HTTP/HTTPS باستخدام مساعد Bun fetch. إذا فشل البروكسي تفشل الطلبات بالرمز
+        <code>502</code>، ولا يوجد رجوع مباشر. لا تُسجَّل بيانات الاعتماد في السجلات أبدًا.</li>
+        <li><strong>تصفية الأدوات المحقونة</strong> — تُزال أداة البوابة الحقيقية من الاستجابات؛
+        وإذا عرّف العميل أداته الخاصة باسم <code>execute</code>/<code>read</code> فيُعاد تسميتها إلى
+        اسم بديل في upstream ثم تُعاد إلى اسمها الأصلي.</li>
+        <li><strong>التهدئة (Cooldown)</strong> — استجابة upstream بالرمز 429/503 مع <code>Retry-After</code>
+        تبدأ قاطع دائرة محليًا؛ ويُبلِغ <code>/health</code> و<code>/v1/providers</code> عن
+        <code>cooldownUntil</code> / <code>cooldownRemainingSec</code>.</li>
+      </ul>
+
+      <h3>ما لا يستطيع مجرد تغيير Base URL فعله</h3>
+      <ol>
+        <li><strong>حقن المفاتيح</strong> — يرسل العملاء مفتاحًا وهميًا؛ والمفاتيح الحقيقية لا تغادر
+            <code>.env</code> أبدًا (النماذج المجانية لا تحتاج مفتاحًا إطلاقًا — <code>apiKey: "public"</code>).</li>
+        <li><strong>بصمة العميل / شكل البوابة</strong> — يرد AgentRouter بـ
+            <code>401 unauthorized client detected</code> ما لم يحمل الطلب
+            <code>claude-cli/…</code> أو <code>opencode/…</code>؛ وتتطلب نقطة النهاية المجانية في OpenCode
+            إضافةً إلى ذلك ترويسات CLI ومعرّف الجلسة وكتلة <code>&lt;env&gt;</code> والأداة الحقيقية والبثّ
+            وBun fetch. تتولى البوابة الأمرين.</li>
+        <li><strong>توجيه النماذج</strong> — نقطة نهاية واحدة لمزوّدين متعددين، مع صيغة
+            <code>provider/model</code> والاختصارات والتجاوز عند الفشل والتهدئة.</li>
+      </ol>
+
+      <h3>البروتوكولات المدعومة حاليًا</h3>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>API</th><th>الحالة</th><th>ملاحظات</th></tr></thead>
+          <tbody>
+            <tr><td><code>GET /v1/models</code></td><td><span class="pill ok">نعم</span></td><td>كتالوج موحّد من جميع المزوّدين</td></tr>
+            <tr><td><code>POST /v1/chat/completions</code></td><td><span class="pill ok">نعم</span></td><td>بثّ + غير بثّ (ردود البوابة غير البثّية تُجمَّع محليًا)</td></tr>
+            <tr><td><code>GET /v1/providers</code></td><td><span class="pill ok">نعم</span></td><td>البروكسي النشط + المزوّدون المهيّأون مع معلومات <code>gate</code>/<code>anthropic</code>/cooldown، دون مفاتيح أبدًا</td></tr>
+            <tr><td><code>POST /admin/reload</code></td><td><span class="pill ok">نعم</span></td><td>إعادة تحميل الإعدادات دون إعادة تشغيل</td></tr>
+            <tr><td><code>GET /health</code></td><td><span class="pill ok">نعم</span></td><td>المنفذ، البروكسي النشط، المزوّدون، حالة المفاتيح، وضع البوابة، نوافذ التهدئة</td></tr>
+            <tr><td><code>POST /v1/messages</code> (Anthropic)</td><td><span class="pill ok">نعم</span></td><td>أصلي أو مترجَم + بوابة لكل مزوّد، بثّ في الاتجاهين</td></tr>
+            <tr><td><code>POST /v1/messages/count_tokens</code></td><td><span class="pill ok">نعم</span></td><td>تقدير محلي — لا يوفّر upstream نقطة النهاية هذه</td></tr>
+            <tr><td><code>GET /doc</code></td><td><span class="pill ok">نعم</span></td><td>النسخة الإنجليزية من هذا الدليل، يقدّمها الخادم من <code>integrations.html</code></td></tr>
+            <tr><td><code>GET /doc/ar</code></td><td><span class="pill ok">نعم</span></td><td>النسخة العربية من هذه الصفحة (RTL)، يقدّمها الخادم نفسه</td></tr>
+            <tr><td><code>POST /v1/embeddings</code></td><td><span class="pill no">لا</span></td><td>غير موثّق عبر البوابة</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 2 -->
+    <section id="basics">
+      <h2><span class="idx">02</span>أساسيات الاتصال</h2>
+      <p>كل عميل بأسلوب OpenAI يحتاج إلى ثلاث قيم:</p>
+      <div class="code"><div class="bar"><span>إعداد العميل</span><button class="copy">نسخ</button></div><pre>base_url = http://127.0.0.1:28910/v1
+api_key  = anything                    # يُتجاهل للنماذج المجانية؛ المفاتيح الحقيقية تأتي من .env
+model    = deepseek-v4.1-flash-free    # أو opencode/deepseek-v4.1-flash-free</pre></div>
+
+      <h3>صيغ أسماء النماذج</h3>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>الصيغة</th><th>مثال</th><th>المعنى</th></tr></thead>
+          <tbody>
+            <tr><td>مجرد</td><td><code>deepseek-v4.1-flash-free</code></td><td>المزوّد الافتراضي (<code>opencode</code>) أولًا، ثم أي مزوّد آخر يدرجه</td></tr>
+            <tr><td>مجرد</td><td><code>deepseek-v4.1-flash</code></td><td>ليس في الكتالوج المجاني ← يخدمه <code>agentrouter</code> (يحتاج مفتاحًا)</td></tr>
+            <tr><td>مسبوق بالمزوّد</td><td><code>opencode/deepseek-v4.1-flash-free</code></td><td>فرض مزوّد معيّن مع التجاوز عند الفشل</td></tr>
+            <tr><td>مسبوق بالمزوّد</td><td><code>agentrouter/deepseek-v4.1-flash</code></td><td>فرض AgentRouter</td></tr>
+            <tr><td>صيغة النقطتين</td><td><code>agentrouter:deepseek-v4.1-flash</code></td><td>نفس ما سبق</td></tr>
+            <tr><td>اسم OpenAI مستعار</td><td><code>gpt-4o</code>، <code>gpt-4.1</code>، <code>gpt-5</code>، <code>o3-mini</code></td><td>يُحوَّل إلى <code>aliasTarget</code> (<code>opencode/deepseek-v4.1-flash-free</code>)</td></tr>
+            <tr><td><code>claude-*</code></td><td><code>claude-sonnet-4-5</code></td><td>يُحوَّل إلى <code>aliasTarget</code></td></tr>
+            <tr><td>غير معروف</td><td><code>my-model</code></td><td>يُرسل إلى المزوّد الافتراضي كما هو</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="code"><div class="bar"><span>powershell · فحص سريع</span><button class="copy">نسخ</button></div><pre>Invoke-RestMethod http://127.0.0.1:28910/health | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:28910/v1/models | % { $_.data.id }
+
+$body = '{"model":"deepseek-v4.1-flash-free","messages":[{"role":"user","content":"قل OK"}]}'
+Invoke-RestMethod http://127.0.0.1:28910/v1/chat/completions -Method Post -ContentType 'application/json' -Body $body</pre></div>
+    </section>
+
+    <!-- 3 -->
+    <section id="puter">
+      <h2><span class="idx">03</span>Puter</h2>
+      <p>وكيل Puter لديك يملك بالفعل مزوّدًا متوافقًا مع OpenAI باسم <code>opencode</code>، لكنه
+      كان يشير إلى <code>scripts/opencode-bridge.mjs</code> على المنفذ <strong>28900</strong> — وذلك الجسر
+      يشغّل <code>opencode serve --service</code>، وهو بالضبط الاعتماد الذي تريد إزالته. التثبيت
+      النشط هو <code>F:\puter agent for windows</code> (و<code>F:\puter-agent</code> نسخة أقدم).</p>
+
+      <h3>توجيه Puter إلى هذا الخادم</h3>
+      <p>عدّل <code>F:\puter agent for windows\.env</code>:</p>
+      <div class="code"><div class="bar"><span>F:\puter agent for windows\.env</span><button class="copy">نسخ</button></div><pre># كان: http://127.0.0.1:28900/v1   (جسر ← يحتاج opencode)
+OPENCODE_BASE_URL=http://127.0.0.1:28910/v1
+
+# يتجاهل الخادم هذه القيمة؛ أي نص غير فارغ يكفي
+OPENCODE_API_KEY=local
+
+# تأكّد من أن الوكيل يستخدم هذا المزوّد
+AGENT_PROVIDER=opencode</pre></div>
+
+      <div class="note">
+        <strong>التكرار.</strong> قارئ <code>.env</code> في Puter يعتمد أول ظهور: إذا تكرر
+        <code>OPENCODE_BASE_URL</code> فإن <strong>أول</strong> سطر هو المستخدم. أبقِ سطرًا واحدًا
+        نشطًا يشير إلى <code>http://127.0.0.1:28910/v1</code> وعلّق أي تكرارات (سطر لاحق بـ
+        <code>28911</code>/<code>28900</code> لا يفعل شيئًا بصمت).
+      </div>
+
+      <p>استخدم <code>subq-savant-1.4-free</code> أو <code>deepseek-v4.1-flash-free</code> أو أي نموذج
+      مجاني آخر كاسم النموذج. في واجهة Puter اختر نموذجًا يخدمه هذا الخادم فعليًا: اسم قديم مثل
+      <code>subq-savant-latest</code> يفشل عند upstream برسالة <code>Model is unavailable</code>.</p>
+
+      <h3>إيقاف الجسر القديم</h3>
+      <div class="code"><div class="bar"><span>powershell</span><button class="copy">نسخ</button></div><pre>Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
+  Where-Object { $_.CommandLine -like '*opencode-bridge.mjs*' } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force }</pre></div>
+
+      <div class="note">
+        <strong>لا يتغيّر شيء آخر.</strong> الجسر كان ينفّذ فقط <code>/v1/models</code> و
+        <code>/v1/chat/completions</code>. هذا الخادم ينفّذ كليهما، ويقدّم بثًّا حقيقيًا —
+        بينما كان الجسر يزيّف البثّ بإرسال جزء واحد بعد اكتمال الإجابة.
+      </div>
+
+      <h3>تطبيق Puter المستضاف على الويب</h3>
+      <p>التطبيق المستضاف عام على https، لذا لا يستطيع استدعاء <code>http://127.0.0.1</code> من
+      متصفحك (محتوى مختلط). فقط نسخة محلية تُقدَّم على <code>http://localhost:…</code> تستطيع ذلك.
+      أما وكيل سطح المكتب، فالإعداد أعلاه كافٍ له.</p>
+    </section>
+
+    <!-- 4 -->
+    <section id="claude">
+      <h2><span class="idx">04</span>Claude Code</h2>
+
+      <div class="note">
+        <strong>يعمل الآن.</strong> يوفّر الخادم واجهة Anthropic Messages API، لذا يتحدّث إليها
+        Claude Code مباشرةً. تم التحقق على هذا الجهاز: <code>claude -p "Reply with exactly: PONG"</code>
+        أعاد <code>PONG</code> برمز خروج <code>0</code>، عبر بثّ من <code>/v1/messages</code>.
+      </div>
+
+      <p>لا يتحدّث Claude Code لغة OpenAI، بل يتحدّث Anthropic Messages API:</p>
+      <div class="code"><div class="bar"><span>بروتوكول Anthropic</span><button class="copy">نسخ</button></div><pre>POST /v1/messages
+x-api-key: &lt;key&gt;
+anthropic-version: 2023-06-01</pre></div>
+
+      <h3>سلوك upstream المقيس</h3>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>upstream</th><th><code>POST /v1/messages</code></th><th>النتيجة</th></tr></thead>
+          <tbody>
+            <tr><td><code>https://agentrouter.org/v1</code></td><td><span class="pill ok">200 OK</span></td><td>يعيد كتل محتوى Anthropic حقيقية وSSE (مزوّد اختياري)</td></tr>
+            <tr><td><code>https://opencode.ai/inference/v1</code></td><td><span class="pill no">401</span></td><td>لا توجد واجهة Anthropic — OpenAI فقط، لكن يُصل إليه عبر الترجمة ونقل البوابة (الافتراضي)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>يتحدّث AgentRouter لغة Anthropic أصلًا. أما مزوّد OpenCode المجاني فيتحدّث OpenAI فقط، لذا يُترجَم
+      ويُمرَّر عبر البوابة (مساعد Bun fetch + طلب بشكل OpenCode CLI، انظر القسم 1) — وهذا ما يجعل
+      Claude Code يعمل مع النماذج المجانية افتراضيًا. التوجيه يتم حسب اسم النموذج:
+      <code>opencode/…</code> / النماذج المجانية الافتراضية تُترجَم وتُمرَّر عبر البوابة، بينما
+      <code>agentrouter/…</code> يُمرَّر مباشرةً إذا طلبته.</p>
+
+      <h3>كيف يتعامل الخادم مع ذلك</h3>
+      <ul>
+        <li><strong><code>/v1/messages</code></strong> — المزوّدون الأصليون يُمرَّرون مع تمرير SSE جزءًا بجزء؛ والمزوّدون المترجَمون يُحوَّلون إلى <code>/chat/completions</code> ثم تُعاد الاستجابة/SSE ككتل وأحداث Anthropic.</li>
+        <li><strong><code>/v1/messages/count_tokens</code></strong> — يُجاب محليًا بـ <code>chars&nbsp;/&nbsp;4</code>، لأن upstream يعيد 404 لهذا المسار.</li>
+        <li><strong>اختصارات <code>claude-*</code></strong> — <code>claude-sonnet-4-5-20250929</code> وما شابه تُحوَّل إلى <code>aliasTarget</code> (<code>opencode/deepseek-v4.1-flash-free</code>)، حتى لا تعطي الاستدعاءات الخلفية لـ Claude Code خطأ 404.</li>
+        <li><strong>ترجمة الترويسات</strong> — يُستبدل مفتاح العميل بمفتاح المزوّد؛ وتُمرَّر <code>anthropic-version</code> و<code>anthropic-beta</code> إلى المزوّدين الأصليين.</li>
+        <li><strong>استخدام الأدوات في الاتجاهين</strong> — تُحوَّل <code>tools</code> و<code>tool_use</code> و<code>tool_result</code> من Anthropic إلى أدوات/نداءات OpenAI والعكس. أداة البوابة المحقونة لا تصل إلى العميل أبدًا؛ وأدوات العميل المسماة <code>execute</code>/<code>read</code> تُعاد تسميتها في upstream ثم تُعاد.</li>
+        <li><strong>العملاء غير البثّيين</strong> — البوابة تقبل فقط <code>stream: true</code> في upstream؛ لذا تُجمَّع طلبات Anthropic غير البثّية محليًا من البثّ.</li>
+        <li><strong>التجاوز عند الفشل + التهدئة</strong> — عند 429/402 من مزوّد يُعاد المحاولة مع مزوّد آخر يقدّم النموذج؛ وعند 429/503 مع <code>Retry-After</code> يُوقَف ذلك المزوّد محليًا ويفشل الطلب سريعًا حتى انتهاء النافذة.</li>
+        <li><strong>بديل البثّ الفارغ</strong> — إذا أجاب مزوّد ببثّ فارغ لطلب بثّ، يعيد الخادم إرسال الطلب دون بثّ ويُخرج النص كـ <code>text_delta</code> واحد، حتى لا ينتظر العملاء إجابة فارغة.</li>
+      </ul>
+
+      <h3>طريقة الاستخدام</h3>
+      <div class="code"><div class="bar"><span>powershell</span><button class="copy">نسخ</button></div><pre>$env:ANTHROPIC_BASE_URL   = "http://127.0.0.1:28910"
+$env:ANTHROPIC_AUTH_TOKEN = "local"
+$env:ANTHROPIC_MODEL      = "deepseek-v4.1-flash-free"
+
+claude -p "Reply with exactly: PONG" --model claude-sonnet-4-5
+
+# لفرض AgentRouter لتشغيل واحد (يتطلب مفتاحًا في .env):
+claude -p "Reply with exactly: PONG" --model agentrouter/deepseek-v4.1-flash</pre></div>
+
+      <h3>مشغّل بنقرة واحدة</h3>
+      <div class="code"><div class="bar"><span>powershell · claude-code.cmd</span><button class="copy">نسخ</button></div><pre>.\claude-code.cmd -p "Reply with exactly: PONG" --model claude-sonnet-4-5
+
+# أو افتح جلسة تفاعلية موجّهة عبر الخادم
+.\claude-code.cmd</pre></div>
+      <p>يقرأ المشغّل المنفذ الحي من <code>runtime.json</code>، ويرفض التشغيل إذا كان الخادم متوقفًا،
+      ويضبط <code>ANTHROPIC_BASE_URL</code> / <code>ANTHROPIC_AUTH_TOKEN</code> /
+      <code>ANTHROPIC_MODEL</code>، ثم يمرّر كل الوسائط إلى <code>claude</code>.</p>
+
+      <h3>أو احفظه بشكل دائم</h3>
+      <div class="code"><div class="bar"><span>%USERPROFILE%\.claude\settings.json</span><button class="copy">نسخ</button></div><pre>{
+  "env": {
+    "ANTHROPIC_BASE_URL": "http://127.0.0.1:28910",
+    "ANTHROPIC_AUTH_TOKEN": "local",
+    "ANTHROPIC_MODEL": "deepseek-v4.1-flash-free"
+  }
+}</pre></div>
+
+      <div class="note warn">
+        <strong>فرق المسار:</strong> يضيف Claude Code المسار <code>/v1/messages</code> بنفسه، لذا فإن
+        <code>ANTHROPIC_BASE_URL</code> هو جذر المضيف — بلا لاحقة <code>/v1</code>. أما عملاء OpenAI
+        فالعكس، ويحتاجون إلى <code>/v1</code>.
+      </div>
+
+      <div class="note warn">
+        <strong>أسماء النماذج هنا شكلية.</strong> <code>--model deepseek-v4.1-flash-free</code> يعمل لكنه
+        يطبع <code>[claude-code:unrecognized_model]</code>؛ و<code>--model claude-sonnet-4-5</code>
+        يتجنّب ذلك ويُوجَّه بصمت إلى <code>opencode/deepseek-v4.1-flash-free</code>، لكنه يطبع إشعار
+        "model retired". في الحالتين تأتي الاستجابة من النموذج نفسه في upstream ورمز الخروج 0.
+      </div>
+    </section>
+
+    <!-- 5 -->
+    <section id="agents">
+      <h2><span class="idx">05</span>الوكلاء والأدوات الأخرى</h2>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>الأداة</th><th>الحقول المطلوب تعبئتها</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Cline / Roo Code</strong></td><td>المزوّد: OpenAI Compatible · Base URL: <code>http://127.0.0.1:28910/v1</code> · المفتاح: <code>local</code> · النموذج: <code>deepseek-v4.1-flash-free</code></td></tr>
+            <tr><td><strong>Continue</strong></td><td><code>provider: "openai"</code>، <code>apiBase</code>: نفس الرابط، <code>apiKey: local</code></td></tr>
+            <tr><td><strong>Cursor</strong></td><td>تجاوز OpenAI ← نفس عنوان Base URL والمفتاح</td></tr>
+            <tr><td><strong>LibreChat / Open WebUI</strong></td><td>نقطة نهاية مخصصة، عنوان Base URL كما أعلاه</td></tr>
+            <tr><td><strong>LangChain / LlamaIndex</strong></td><td><code>base_url="http://127.0.0.1:28910/v1"</code></td></tr>
+            <tr><td><strong>Codex CLI</strong></td><td><code>OPENAI_BASE_URL</code> + <code>OPENAI_API_KEY=local</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Python</h3>
+      <div class="code"><div class="bar"><span>python · OpenAI SDK</span><button class="copy">نسخ</button></div><pre>from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:28910/v1", api_key="local")
+print(client.chat.completions.create(
+    model="deepseek-v4.1-flash-free",
+    messages=[{"role": "user", "content": "قل OK"}],
+).choices[0].message.content)</pre></div>
+
+      <h3>Node.js</h3>
+      <div class="code"><div class="bar"><span>node · بثّ</span><button class="copy">نسخ</button></div><pre>import OpenAI from "openai";
+
+const client = new OpenAI({ baseURL: "http://127.0.0.1:28910/v1", apiKey: "local" });
+const res = await client.chat.completions.create({
+  model: "deepseek-v4.1-flash-free",
+  messages: [{ role: "user", content: "قل OK" }],
+  stream: true,
+});
+for await (const part of res) process.stdout.write(part.choices[0]?.delta?.content ?? "");</pre></div>
+
+      <h3>curl</h3>
+      <div class="code"><div class="bar"><span>bash</span><button class="copy">نسخ</button></div><pre>curl http://127.0.0.1:28910/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer local" \
+  -d '{"model":"deepseek-v4.1-flash-free","messages":[{"role":"user","content":"قل OK"}]}'</pre></div>
+    </section>
+
+    <!-- 6 -->
+    <section id="web">
+      <h2><span class="idx">06</span>المواقع وتطبيقات المتصفح</h2>
+      <p>CORS مفتوح بالكامل على هذا الخادم:</p>
+      <div class="code"><div class="bar"><span>ترويسات الاستجابة</span><button class="copy">نسخ</button></div><pre>Access-Control-Allow-Origin: *
+Access-Control-Allow-Headers: Authorization, Content-Type, …
+Access-Control-Allow-Methods: GET, POST, OPTIONS</pre></div>
+
+      <div class="code"><div class="bar"><span>javascript · المتصفح</span><button class="copy">نسخ</button></div><pre>const r = await fetch("http://127.0.0.1:28910/v1/chat/completions", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Authorization: "Bearer local" },
+  body: JSON.stringify({
+    model: "deepseek-v4.1-flash-free",
+    messages: [{ role: "user", content: "مرحبًا" }],
+  }),
+});
+console.log(await r.json());</pre></div>
+
+      <h3>قيود لا يمكن التغلّب عليها بالبرمجة</h3>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>الحالة</th><th>هل تعمل؟</th><th>السبب</th></tr></thead>
+          <tbody>
+            <tr><td>صفحة <code>http://localhost:…</code> ← 127.0.0.1:28910</td><td><span class="pill ok">نعم</span></td><td>لا يوجد محتوى مختلط</td></tr>
+            <tr><td><code>https://some-site.com</code> ← 127.0.0.1</td><td><span class="pill no">لا</span></td><td>المتصفح يحجب http القادم من https</td></tr>
+            <tr><td>متصفح شخص آخر ← localhost الخاص بك</td><td><span class="pill no">لا</span></td><td>‏127.0.0.1 هو جهازك فقط</td></tr>
+            <tr><td>هاتف على نفس شبكة Wi-Fi</td><td><span class="pill no">لا</span></td><td>الخادم يستمع على 127.0.0.1 وليس 0.0.0.0</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="code"><div class="bar"><span>powershell · نفق عام</span><button class="copy">نسخ</button></div><pre>cloudflared tunnel --url http://127.0.0.1:28910</pre></div>
+      <div class="note bad">
+        <strong>قبل استخدام النفق:</strong> الرابط سيكون متاحًا للعموم. أضف فحص رمز حقيقيًا إلى الخادم
+        أولًا، وإلا يستطيع أي شخص لديه الرابط استهلاك رصيد AgentRouter الخاص بك.
+      </div>
+    </section>
+
+    <!-- 7 -->
+    <section id="ports">
+      <h2><span class="idx">07</span>المنافذ والتشغيل في الخلفية</h2>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>الإجراء</th><th>الأمر</th></tr></thead>
+          <tbody>
+            <tr><td>بدء مخفي</td><td><code>wscript start-hidden.vbs</code></td></tr>
+            <tr><td>بدء مخفي على منفذ مخصص</td><td><code>wscript start-hidden.vbs 3000</code></td></tr>
+            <tr><td>بدء في نافذة طرفية</td><td><code>start-server.cmd</code> / <code>start-server.cmd 3000</code></td></tr>
+            <tr><td>بدء عبر بروكسي</td><td><code>start-server.cmd --proxy http://1.2.3.4:8080</code> أو <code>start-server.cmd 3000 --proxy user:pass@1.2.3.4:8080</code></td></tr>
+            <tr><td>بدء مخفي عبر بروكسي</td><td><code>wscript start-hidden.vbs --proxy http://1.2.3.4:8080</code></td></tr>
+            <tr><td>إعادة تحميل الإعدادات</td><td><code>reload.cmd</code></td></tr>
+            <tr><td>إعادة تشغيل نظيفة (إيقاف النسخ القديمة وبدء المخفي)</td><td><code>restart.cmd</code></td></tr>
+            <tr><td>بدء تلقائي عند تسجيل الدخول</td><td><code>shell:startup\opencode-server.lnk</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>أولوية المنفذ: وسيط CLI ← <code>OPENCODE_SERVER_PORT</code> في <code>.env</code> ← <code>28910</code>.
+      إذا كان المنفذ مشغولًا يصعد الخادم تلقائيًا (28911، 28912، … حتى 20 محاولة،
+      <code>OPENCODE_SERVER_PORT_TRIES</code>) ويسجّل القيمة الفعلية مع البروكسي النشط
+      (منزوع بيانات الاعتماد) في <code>runtime.json</code>:</p>
+
+      <div class="code"><div class="bar"><span>runtime.json</span><button class="copy">نسخ</button></div><pre>{ "host": "127.0.0.1", "port": 28911, "pid": 14948, "preferredPort": 28910, "proxy": null }</pre></div>
+
+      <p>يُبلِغ <code>GET /health</code> عن المنفذ الحي، ويقرأ <code>reload.cmd</code> المنفذ من
+      <code>runtime.json</code>، ويرفض <code>start-hidden.vbs</code> تشغيل نسخة ثانية. مساعد Bun fetch
+      (لنماذج OpenCode المجانية + طلبات upstream عبر البروكسي) يُبدأ ويُجهَّز عند الإقلاع وينتهي مع
+      الخادم. و<code>restart.cmd</code> يوقف كل نسخة عاملة (Node أو Bun) ويبدأ نسخة مخفية واحدة على
+      المنفذ المفضل ويطبع رابطها.</p>
+
+      <h3>بروكسي upstream</h3>
+      <div class="code"><div class="bar"><span>powershell · البدء مع بروكسي</span><button class="copy">نسخ</button></div><pre>start-server.cmd --proxy http://1.2.3.4:8080
+start-server.cmd 3000 --proxy user:pass@1.2.3.4:8080
+wscript start-hidden.vbs --proxy http://1.2.3.4:8080
+node server.mjs --proxy=1.2.3.4:8080</pre></div>
+      <ul>
+        <li><code>--proxy &lt;url&gt;</code> / <code>--proxy=&lt;url&gt;</code> يقبل بروكسي
+        <code>http://</code> أو <code>https://</code>؛ و<code>IP:PORT</code> بدون مخطط يصبح
+        <code>http://IP:PORT</code>. بيانات الاعتماد في الرابط (<code>user:pass@host:port</code>) مدعومة.</li>
+        <li>الأولوية: <code>--proxy</code> من CLI ← <code>OPENCODE_PROXY</code> في البيئة أو
+        <code>.env</code> ← اتصال مباشر. و<code>--proxy direct</code> (وأيضًا <code>off</code>/<code>none</code>)
+        يفرض الاتصال المباشر ويتجاهل <code>OPENCODE_PROXY</code>.</li>
+        <li>كل حركة upstream تستخدم البروكسي: بوابة OpenCode عبر مساعد Bun fetch، وAgentRouter
+        والمزوّدون الآخرون المتوافقون مع OpenAI، وواجهة Anthropic الأصلية <code>/v1/messages</code>،
+        وجلب كتالوجات النماذج. إذا كان البروكسي غير قابل للوصول تفشل الطلبات بالرمز <code>502</code>،
+        ولا يوجد رجوع مباشر أبدًا. ويظل العملاء يتصلون فقط بـ <code>127.0.0.1:28910</code>.</li>
+        <li>سجلات البدء و<code>runtime.json</code> و<code>GET /health</code> و<code>GET /v1/providers</code>
+        تعرض فقط <code>protocol://host:port</code> منزوع بيانات الاعتماد مع <code>auth: true/false</code> —
+        لا تُسجَّل بيانات الاعتماد أبدًا.</li>
+        <li>أعد تشغيل الخادم لتغيير البروكسي (<code>reload.cmd</code> يعيد تحميل المزوّدين والمفاتيح فقط).
+        حصة OpenCode المجانية تُحسب لكل عنوان IP خارجي، لذا فإن البروكسي بعنوان خروج مختلف ينتقل إلى
+        حصة ذلك العنوان.</li>
+      </ul>
+      <p>مثال <code>GET /health</code>:</p>
+      <div class="code"><div class="bar"><span>health · proxy</span><button class="copy">نسخ</button></div><pre>"proxy": { "enabled": true, "url": "http://1.2.3.4:8080", "auth": false }</pre></div>
+    </section>
+
+    <!-- 8 -->
+    <section id="models">
+      <h2><span class="idx">08</span>إضافة النماذج والمزوّدين</h2>
+      <p>ثلاث خطوات دون تعديل الكود (تخطَّ الخطوة 1 للمزوّدين بلا مفاتيح):</p>
+      <ol>
+        <li>المفتاح في <code>.env</code>: <code>MYPROVIDER_API_KEY=sk-…</code></li>
+        <li>كتلة المزوّد في <code>providers.json</code> (أضف <code>"anthropic": "translate"</code> للمزوّدين الذين يدعمون OpenAI فقط):</li>
+      </ol>
+      <div class="code"><div class="bar"><span>providers.json · مزوّد مخصص</span><button class="copy">نسخ</button></div><pre>"myprovider": {
+  "name": "My Provider",
+  "baseURL": "https://api.example.com/v1",
+  "apiKeyEnv": "MYPROVIDER_API_KEY",
+  "userAgent": "claude-cli/2.0.14 (external, cli)",
+  "anthropic": "translate",
+  "models": ["model-a", "model-b"],
+  "exposeAll": true
+}</pre></div>
+      <p>المزوّد المجاني المدمج (الافتراضي) يبدو هكذا:</p>
+      <div class="code"><div class="bar"><span>providers.json · الافتراضي المجاني</span><button class="copy">نسخ</button></div><pre>"opencode": {
+  "name": "OpenCode Cloud (free, no key)",
+  "baseURL": "https://opencode.ai/inference",
+  "modelsPath": "/v1/models",
+  "chatPath": "/openai/v1/chat/completions",
+  "apiKey": "public",
+  "userAgent": "opencode/latest/2.2.3/cli",
+  "gate": "opencode",
+  "headers": { "x-opencode-client": "cli" },
+  "anthropic": "translate",
+  "exposeAll": false,
+  "models": ["deepseek-v4.1-flash-free", "mimo-v2.6-flash-free", "…"]
+}</pre></div>
+      <ol start="3"><li>شغّل <code>reload.cmd</code></li></ol>
+
+      <p>تظهر النماذج فورًا باسم <code>myprovider/model-a</code>، وبالاسم المجرّد <code>model-a</code>
+      عندما يكون الاسم فريدًا بين المزوّدين (أو يقدّمه المزوّد الافتراضي).</p>
+
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>الحقل</th><th>المعنى</th></tr></thead>
+          <tbody>
+            <tr><td><code>baseURL</code></td><td>عنوان Base URL بأسلوب OpenAI</td></tr>
+            <tr><td><code>apiKeyEnv</code></td><td>اسم المتغيّر في <code>.env</code> (أو استخدم <code>apiKey</code> مباشرةً)</td></tr>
+            <tr><td><code>modelsPath</code> / <code>chatPath</code></td><td>تجاوز المسارات؛ الافتراضي <code>/models</code> و<code>/chat/completions</code></td></tr>
+            <tr><td><code>userAgent</code></td><td>يُرسل إلى upstream؛ بعض البوابات تسمح فقط لعملاء معيّنين</td></tr>
+            <tr><td><code>headers</code></td><td>ترويسات ثابتة إضافية</td></tr>
+            <tr><td><code>models</code></td><td>قائمة منسّقة تُحفظ حتى لو كان كتالوج upstream ناقصًا</td></tr>
+            <tr><td><code>exposeAll</code></td><td><code>true</code> يدمج كتالوج upstream؛ <code>false</code> يعرض <code>models</code> فقط</td></tr>
+            <tr><td><code>anthropic</code></td><td><code>native</code> — المزوّد يتحدّث <code>/v1/messages</code> · <code>translate</code> — التحويل إلى <code>/chat/completions</code> (دعم Claude Code لأي مزوّد)</td></tr>
+            <tr><td><code>gate</code></td><td><code>"opencode"</code> يفعّل نقل البوابة المجانية: مساعد Bun fetch، ترويسات/جلسة CLI، كتلة <code>&lt;env&gt;</code>، أداة حقيقية، بثّ upstream</td></tr>
+            <tr><td><code>gateProject</code></td><td>ترويسة المشروع للبوابة؛ الافتراضي هو المعرّف في <code>opencode-gate.json</code></td></tr>
+            <tr><td><code>gateEnv</code></td><td>كتلة نظام <code>&lt;env&gt;…&lt;/env&gt;</code> مخصصة؛ الافتراضي كتلة Windows المحلية</td></tr>
+            <tr><td><code>enabled</code></td><td><code>false</code> يبقي المزوّد مهيّأً لكنه معطّل</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>تجاوز اختياري لمساعد Bun في <code>.env</code> أو البيئة:
+      <code>OPENCODE_BUN_BIN</code> / <code>BUN_BIN</code> يشير إلى <code>bun.exe</code> مستقل
+      أو إلى ملف تنفيذي متوافق يحمل Bun (يعمل مع <code>BUN_BE_BUN=1</code>). لا حاجة إليه عادةً:
+      يُستخدم <code>bun.exe</code> المضمّن في مجلد الخادم تلقائيًا.</p>
+    </section>
+
+    <!-- 9 -->
+    <section id="trouble">
+      <h2><span class="idx">09</span>استكشاف الأخطاء وإصلاحها</h2>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>العَرَض</th><th>السبب</th><th>الحل</th></tr></thead>
+          <tbody>
+            <tr><td><code>401 unauthorized client detected</code></td><td>وصل الطلب إلى AgentRouter دون User-Agent مقبول</td><td>اضبط <code>userAgent</code> على <code>claude-cli/2.0.14 (external, cli)</code></td></tr>
+            <tr><td><code>402 balance is empty</code></td><td>لا يوجد رصيد في حساب المزوّد</td><td>أضف رصيدًا، أو استخدم نموذجًا مجانيًا</td></tr>
+            <tr><td><code>429</code> + <code>Retry-After</code></td><td>نفدت نافذة حصة upstream (استجابات 429 المجانية تبدأ أيضًا التهدئة المحلية)</td><td>انتظر التهدئة، أو بدّل النموذج/المزوّد، أو تحقّق من <code>cooldownRemainingSec</code> في <code>/health</code></td></tr>
+            <tr><td><code>429 … cooling down … (server-side circuit breaker, upstream was not called)</code></td><td>استجابة 429/503 سابقة بدأت التهدئة</td><td>انتظر <code>retry_after_seconds</code>؛ لا يُرسل أي طلب إلى upstream حتى انتهائها</td></tr>
+            <tr><td><code>No Bun runtime found for the OpenCode gate transport</code></td><td>البوابة تعمل تحت Node ولم يُعثر على Bun</td><td>أعد <code>bun.exe</code> المستقل بجوار <code>server.mjs</code>، أو اضبط <code>OPENCODE_BUN_BIN</code> / <code>BUN_BIN</code> (الملفات التنفيذية التي تحمل Bun تعمل مع <code>BUN_BE_BUN=1</code>)</td></tr>
+            <tr><td><code>bun fetch helper exited</code> في <code>server.log</code></td><td>عملية المساعد ماتت أو قُتلت</td><td>يُعاد تشغيله تلقائيًا في الطلب التالي للبوابة/البروكسي؛ راجع <code>server.err.log</code> إذا تكرر</td></tr>
+            <tr><td><code>/v1/messages</code> يعيد 404</td><td>الخادم يعمل بنسخة قديمة بلا مسار Anthropic</td><td>أعد تشغيل الخادم، ثم تحقّق من <code>POST /v1/messages</code> في <code>server.log</code></td></tr>
+            <tr><td><code>[claude-code:unrecognized_model]</code></td><td>Claude Code يعرف أسماء <code>claude-*</code> فقط</td><td>شكلي — يكتمل الطلب رغم ذلك؛ استخدم <code>--model claude-sonnet-4-5</code> لإسكاته</td></tr>
+            <tr><td><code>/doc/ar</code> يعيد 404</td><td>نسخة قديمة من الخادم أو <code>integrations-ar.html</code> مفقود</td><td>أعد تشغيل الخادم وتأكّد من وجود <code>integrations-ar.html</code> بجوار <code>server.mjs</code></td></tr>
+            <tr><td>فشل النماذج المجانية بينما يعمل AgentRouter</td><td>مساعد Bun مفقود أو تهدئة الطبقة المجانية نشطة</td><td>راجع <code>server.log</code> بحثًا عن سطر جاهزية المساعد و<code>cooldownRemainingSec</code> في <code>/health</code></td></tr>
+            <tr><td><code>502</code> + <code>ECONNREFUSED</code> / خطأ اتصال البروكسي عند تعيين بروكسي</td><td>البروكسي غير قابل للوصول، أو الرابط خاطئ، أو بيانات الاعتماد خاطئة</td><td>تحقّق من <code>proxy.url</code> في <code>/health</code> واختبر البروكسي؛ الطلبات لا ترجع إلى الاتصال المباشر أبدًا</td></tr>
+            <tr><td>الخادم يخرج عند البدء مع <code>unsupported proxy protocol</code></td><td><code>--proxy</code> / <code>OPENCODE_PROXY</code> ليس <code>http://</code> أو <code>https://</code></td><td>استخدم رابط بروكسي HTTP/HTTPS (المخطط اختياري مع <code>IP:PORT</code>)؛ راجع <code>server.err.log</code> عند التشغيل المخفي</td></tr>
+            <tr><td><code>404</code> / <code>503 no available channel</code></td><td>المزوّد لا يقدّم هذا النموذج في خطتك</td><td>اختر نموذجًا آخر</td></tr>
+            <tr><td><code>502 All providers failed</code></td><td>رفض جميع المزوّدين الطلب</td><td>راجع <code>server.log</code> لرسالة upstream</td></tr>
+            <tr><td>connection refused</td><td>الخادم لا يعمل</td><td><code>wscript start-hidden.vbs</code></td></tr>
+            <tr><td>العميل لا يستطيع عرض النماذج</td><td>عنوان Base URL ينقصه <code>/v1</code></td><td>استخدم <code>http://127.0.0.1:28910/v1</code></td></tr>
+            <tr><td>البثّ يصل كاملًا مرة واحدة</td><td>upstream تجاهل <code>stream</code>، أو العميل لم يضبط <code>stream: true</code></td><td>راجع سطر <code>stream</code> في <code>server.log</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>السجلات: <code>server.log</code> (كل طلب: سطر <code>-&gt;</code> بالنموذج والمسار وحالة البثّ وعدد
+      الرسائل/الأدوات، ثم سطر <code>&lt;-</code> يحوي <code>first-token</code> و<code>total</code> وعدد
+      <code>frames</code> المبثوثة، إضافةً إلى أسطر المساعد/التهدئة) و
+      <code>server.err.log</code> (الأعطال).</p>
+    </section>
+
+    <!-- 10 -->
+    <section id="files">
+      <h2><span class="idx">10</span>خريطة الملفات</h2>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>الملف</th><th>الدور</th></tr></thead>
+          <tbody>
+            <tr><td><code>server.mjs</code></td><td>البوابة نفسها (التوجيه، نقل البوابة، الترجمة، التهدئة)</td></tr>
+            <tr><td><code>bun.exe</code></td><td>بيئة Bun المستقلة المضمّنة (1.4.4) لتشغيل مساعد fetch للبوابة — دون تثبيت أو ملفات مؤقتة أو مجلدات خارجية</td></tr>
+            <tr><td><code>bun-fetch-helper.mjs</code></td><td>مساعد Bun المحلي HTTP←fetch المستخدم لبوابة OpenCode وكل طلبات upstream عبر البروكسي</td></tr>
+            <tr><td><code>opencode-gate.json</code></td><td>تعريفات أدوات OpenCode الحقيقية المحفوظة + معرّف المشروع للبوابة</td></tr>
+            <tr><td><code>providers.json</code></td><td>إعداد المزوّدين والنماذج (OpenCode المجاني الافتراضي + AgentRouter)</td></tr>
+            <tr><td><code>.env</code> / <code>.env.example</code></td><td>مفاتيح API والتجاوزات الاختيارية (لا تشارك <code>.env</code> أبدًا)</td></tr>
+            <tr><td><code>runtime.json</code></td><td>المنفذ/pid الحي يُكتب عند البدء (مع البروكسي النشط)</td></tr>
+            <tr><td><code>server.log</code> / <code>server.err.log</code></td><td>سجل الطلبات / سجل الأعطال</td></tr>
+            <tr><td><code>start-hidden.vbs</code></td><td>مشغّل الخلفية المستخدم في اختصار البدء؛ يمرّر وسائط المنفذ / <code>--proxy</code></td></tr>
+            <tr><td><code>start-server.cmd</code></td><td>مشغّل الواجهة الأمامية، وسائط اختيارية للمنفذ و<code>--proxy</code></td></tr>
+            <tr><td><code>reload.cmd</code></td><td>إعادة تحميل الإعدادات دون إعادة تشغيل</td></tr>
+            <tr><td><code>restart.cmd</code></td><td>إيقاف كل نسخة عاملة وبدء نسخة مخفية واحدة على المنفذ المفضل</td></tr>
+            <tr><td><code>claude-code.cmd</code> / <code>claude-code.ps1</code></td><td>تشغيل Claude Code عبر هذا الخادم</td></tr>
+            <tr><td><code>README.md</code> / <code>INTEGRATIONS.md</code></td><td>مراجع التوثيق</td></tr>
+            <tr><td><code>integrations.html</code></td><td>النسخة الإنجليزية من هذه الصفحة (تُقدَّم على <code>/doc</code>)</td></tr>
+            <tr><td><code>integrations-ar.html</code></td><td>هذه الصفحة بالعربية (RTL، تُقدَّم على <code>/doc/ar</code>)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>
+      أُنشئ هذا الدليل لتثبيت opencode-server المحلي · OpenCode Cloud المجاني افتراضيًا + AgentRouter اختياريًا · 2026
+    </footer>
+  </main>
+</div>
+
+<script>
+  // copy buttons
+  document.querySelectorAll('.copy').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const code = btn.closest('.code').querySelector('pre').innerText;
+      try {
+        await navigator.clipboard.writeText(code);
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = code;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      btn.textContent = 'تم النسخ';
+      btn.classList.add('done');
+      setTimeout(() => { btn.textContent = 'نسخ'; btn.classList.remove('done'); }, 1400);
+    });
+  });
+
+  // highlight active section
+  const links = [...document.querySelectorAll('#toc a')];
+  const sections = links.map((a) => document.querySelector(a.getAttribute('href')));
+  const setActive = (id) => links.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + id));
+  const io = new IntersectionObserver((entries) => {
+    const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+    if (visible) setActive(visible.target.id);
+  }, { rootMargin: '-15% 0px -70% 0px', threshold: 0 });
+  sections.forEach((s) => s && io.observe(s));
+</script>
+</body>
+</html>

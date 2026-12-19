@@ -1,0 +1,55 @@
+{
+  "defaultProvider": "opencode",
+  "aliasTarget": "opencode/deepseek-v4.1-flash-free",
+  "providers": {
+    "agentrouter": {
+      "name": "AgentRouter",
+      "baseURL": "https://agentrouter.org/v1",
+      "apiKeyEnv": "AGENTROUTER_API_KEY",
+      "userAgent": "claude-cli/2.0.14 (external, cli)",
+      "anthropic": "native",
+      "exposeAll": true,
+      "models": [
+        "deepseek-v4.1-flash",
+        "gpt-6.2-sol",
+        "gemini-4-carbon",
+        "gemini-4-neon",
+        "gemini-4-neon1"
+      ]
+    },
+    "opencode": {
+      "name": "OpenCode Cloud (free, no key)",
+      "baseURL": "https://opencode.ai/inference",
+      "modelsPath": "/v1/models",
+      "chatPath": "/openai/v1/chat/completions",
+      "apiKey": "public",
+      "userAgent": "opencode/latest/2.2.3/cli",
+      "gate": "opencode",
+      "headers": { "x-opencode-client": "cli" },
+      "anthropic": "translate",
+      "exposeAll": false,
+      "models": [
+        "deepseek-v4.1-flash-free",
+        "mimo-v2.6-flash-free",
+        "iceman-free",
+        "nemotron-3.5-super-vl-free",
+        "jev-1.13-free",
+        "nemotron-3.5-lightning-free",
+        "hy4-flash-free",
+        "subq-savant-1.4-free",
+        "muse-ember-1.1-free",
+        "flint-v1.1-free"
+      ]
+    },
+    "atomic": {
+      "name": "Atomic Chat (local)",
+      "baseURL": "http://127.0.0.1:1337/v1",
+      "apiKeyEnv": "ATOMIC_API_KEY",
+      "enabled": false,
+      "exposeAll": false,
+      "models": [
+        "qwen-coder-1.5b.gguf"
+      ]
+    }
+  }
+}

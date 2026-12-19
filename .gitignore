@@ -1,0 +1,30 @@
+# Secrets — never commit real keys
+.env
+.env.*
+!.env.example
+
+# Local runtime binary (download separately — see README "Quick start")
+bun.exe
+bun
+opencode.exe
+
+# Runtime state and logs (machine-specific)
+runtime.json
+server.log
+server.err.log
+*.log
+
+# Node / dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
